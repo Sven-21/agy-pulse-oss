@@ -1,3 +1,4 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 遥测载荷组装器与并发请求合并入口。
  *
@@ -12,6 +13,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import { LOCAL_ENDPOINT_ID } from '../shared/window-bridge-protocol.mjs';
 import { scaleBucketsExact } from '../shared/telemetry-display-rules.mjs';
+import {
+  normalizeQuotaThresholds,
+  resolveQuotaRedline,
+  resolveTightestQuotaWindow,
+} from '../shared/quota-thresholds.mjs';
 import {
   extractLiveActivity,
   parseIsoMs,
@@ -2441,20 +2447,30 @@ export async function buildTelemetryPayloadInternal(
       monthlyYear: currentYear,
       monthlySeries,
     },
-    quotas: {
-      meta: {
-        fetchedAtMs: officialQuotaInfo?.fetchedAtMs || 0,
-        hasOfficialData: Boolean(officialQuotaInfo?.data),
-        isStale: Boolean(officialQuotaInfo?.isStale),
-        refreshFailed: Boolean(officialQuotaInfo?.refreshFailed),
-        error: officialQuotaInfo?.error || null,
-        errorMessage: officialQuotaInfo?.error || null,
-      },
-      activePool: activePoolQuota,
-      pools: sortedQuotaPools,
-      weekly: weeklyQuota,
-      weeklyCapacityEstimate,
-    },
+    quotas: (() => {
+      const thresholds = normalizeQuotaThresholds(settings?.quotaThresholds);
+      const tightestPool = resolveTightestQuotaWindow(
+        { pools: sortedQuotaPools, weekly: weeklyQuota },
+        thresholds
+      );
+      return {
+        meta: {
+          fetchedAtMs: officialQuotaInfo?.fetchedAtMs || 0,
+          hasOfficialData: Boolean(officialQuotaInfo?.data),
+          isStale: Boolean(officialQuotaInfo?.isStale),
+          refreshFailed: Boolean(officialQuotaInfo?.refreshFailed),
+          error: officialQuotaInfo?.error || null,
+          errorMessage: officialQuotaInfo?.error || null,
+        },
+        activePool: activePoolQuota,
+        pools: sortedQuotaPools,
+        weekly: weeklyQuota,
+        weeklyCapacityEstimate,
+        thresholds,
+        tightestPool,
+        redline: tightestPool?.redline || resolveQuotaRedline(activePoolQuota?.remainingPct, thresholds),
+      };
+    })(),
     modelBreakdown,
   };
 

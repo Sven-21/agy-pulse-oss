@@ -1,8 +1,9 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Decoupled Metric Registry (`metricRegistry.js`).
  * Centralizes presentation & option metadata for:
- * 1. Topbar / Composer Capsule Slots (1..5 items out of 13 metrics)
- * 2. Live Overview / Hover First-Row Metric Matrix (1..4 items out of 9 metrics)
+ * 1. CLI StatusLine Slots (1..5 items out of 13 metrics)
+ * 2. Live Overview First-Row Metric Matrix (1..4 items out of 9 metrics)
  */
 
 import {
@@ -27,6 +28,10 @@ import {
   hasArgonWeeklyQuotaPool,
   resolveCapsuleQuotaSlotPct,
 } from '../../shared/telemetry-display-rules.mjs';
+import {
+  resolveQuotaRedline,
+  resolveQuotaToneClass,
+} from '../../shared/quota-thresholds.mjs';
 
 export {
   OVERVIEW_METRIC_KEYS,
@@ -388,9 +393,10 @@ export function resolveCapsuleMetricPresentation(metricKey, slotCtx, ringCircumf
   const quotaDashOffset = hasQuotaPct
     ? +(ringCircumference * (1 - clampedPct / 100)).toFixed(2)
     : ringCircumference;
-  const isDanger = Boolean(hasQuotaPct && clampedPct <= 15);
-  const isWarn = Boolean(hasQuotaPct && !isDanger && clampedPct <= 30);
-  const toneClass = isDanger ? 'tone-danger' : isWarn ? 'tone-warn' : '';
+  const quotaRedline = hasQuotaPct ? resolveQuotaRedline(clampedPct) : 'unknown';
+  const isDanger = quotaRedline === 'critical';
+  const isWarn = quotaRedline === 'warn';
+  const toneClass = hasQuotaPct ? resolveQuotaToneClass(clampedPct) : '';
   return {
     hidden: false,
     metric: metricKey,
@@ -610,12 +616,10 @@ export function resolveOverviewMetricCell(metricKey, cellCtx = {}) {
   }
 
   const quotaSum = resolveQuotaCapsuleSummary(quotas);
-  const quotaToneCls =
-    quotaSum && quotaSum.roundedPct <= 15
-      ? 'cell-value tone-danger'
-      : quotaSum && quotaSum.roundedPct <= 30
-        ? 'cell-value tone-warn'
-        : 'cell-value';
+  const quotaTone = quotaSum
+    ? resolveQuotaToneClass(quotaSum.roundedPct, quotas?.thresholds)
+    : '';
+  const quotaToneCls = quotaTone ? `cell-value ${quotaTone}` : 'cell-value';
   return {
     key: 'quota_tightest',
     label: t('ovMetric.quota_tightest'),

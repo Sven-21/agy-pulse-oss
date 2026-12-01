@@ -1,22 +1,26 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 零工具开销的轻量 MCP Stdio 宿主保活入口 (`mcp_config.json`)。
  *
  * 设计原因：
  * Antigravity IDE 默认关闭了 UI Sidecar 管理器 (`enable-sidecars = false`)，不会启动 `sidecar.json`。
  * 通过将本文件注册为插件内置的 0 工具 MCP Stdio 服务：
- * 1. `agy --hub` 启动或启用插件时会自动拉起本进程，从而托管启动 `bridge-daemon.mjs` 将胶囊挂载至 IDE 顶栏；
+ * 1. `agy --hub` 启动或启用插件时会自动拉起本进程，从而托管启动 `bridge-daemon.mjs`；
  * 2. `tools/list` 返回空数组 `[]`，不注入任何工具定义，消耗 0 个上下文 Token；
  * 3. 用户在 Customizations 中关闭插件开关或退出 IDE 时，`agy --hub` 关闭 `stdin`，
- *    本进程立即通知 `bridge-daemon.mjs` 卸载窗口顶栏组件并干净退出。
+ *    本进程立即通知 `bridge-daemon.mjs` 停止托管服务并干净退出。
  */
 
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDirectExecution } from './shared/entrypoint-utils.mjs';
 
 const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
-const PLUGIN_MANIFEST_PATH = join(dirname(dirname(PANEL_DIR)), 'plugin.json');
+const REPO_ROOT = dirname(dirname(PANEL_DIR));
+const ROOT_VERSION_PATH = join(REPO_ROOT, 'VERSION');
+const PLUGIN_MANIFEST_PATH = join(REPO_ROOT, 'plugin.json');
 const DAEMON_SCRIPT_PATH = join(PANEL_DIR, 'bridge-daemon.mjs');
 
 const SUPPORTED_MCP_VERSIONS = new Set([
@@ -26,8 +30,17 @@ const SUPPORTED_MCP_VERSIONS = new Set([
   '2024-11-05',
 ]);
 const DEFAULT_MCP_VERSION = '2025-03-26';
+const FALLBACK_MCP_SERVER_VERSION = '0.2.0';
 
 export function readMcpServerVersion() {
+  try {
+    if (existsSync(ROOT_VERSION_PATH)) {
+      const ver = readFileSync(ROOT_VERSION_PATH, 'utf8').trim();
+      if (ver) return ver;
+    }
+  } catch {
+    // 忽略版本文件读取失败
+  }
   try {
     if (existsSync(PLUGIN_MANIFEST_PATH)) {
       const parsed = JSON.parse(readFileSync(PLUGIN_MANIFEST_PATH, 'utf8'));
@@ -38,17 +51,17 @@ export function readMcpServerVersion() {
   } catch {
     // 忽略清单读取失败
   }
-  return '1.4.4';
+  return FALLBACK_MCP_SERVER_VERSION;
 }
 
 /**
  * 纯函数处理单条 MCP JSON-RPC 2.0 消息；通知类消息（无 `id`）返回 `null`。
  *
  * @param {object} msg
- * @param {string} [serverVersion='1.4.4']
+ * @param {string} [serverVersion='0.2.0']
  * @returns {object|null}
  */
-export function handleMcpJsonRpcMessage(msg, serverVersion = '1.4.4') {
+export function handleMcpJsonRpcMessage(msg, serverVersion = FALLBACK_MCP_SERVER_VERSION) {
   if (!msg || typeof msg !== 'object') return null;
   const hasId = Object.prototype.hasOwnProperty.call(msg, 'id') && msg.id !== undefined;
   if (!hasId) {
@@ -71,7 +84,7 @@ export function handleMcpJsonRpcMessage(msg, serverVersion = '1.4.4') {
           tools: {},
         },
         serverInfo: {
-          name: 'usage-monitor-host',
+          name: 'agy-pulse-host',
           version: serverVersion,
         },
       },
@@ -293,8 +306,7 @@ function startMcpHostSupervisor() {
   spawnDaemon();
 }
 
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+if (isDirectExecution(import.meta.url)) {
   startMcpHostSupervisor();
 }
 

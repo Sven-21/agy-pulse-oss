@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Antigravity Usage Monitor 独立 Web 监控 CLI 入口 (`standalone.mjs`)。
+ * @fileoverview AGY Pulse 独立 Web 监控 CLI 入口 (`standalone.mjs`)。
  *
  * 在无头服务器 (`agy` / `agy remote-control serve`) 或纯终端环境下，脱离 `sidecar_sdk`
  * 直接拉起完整的四分页监控面板与 API 服务：
@@ -8,8 +9,7 @@
  * - `node sidecars/panel/standalone.mjs --host 0.0.0.0 --port 8787 --token <secret>`（带访问令牌保护）
  */
 
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isDirectExecution } from './shared/entrypoint-utils.mjs';
 
 function applyPreImportEnvOverrides(argv) {
   for (let i = 0; i < argv.length; i++) {
@@ -117,7 +117,6 @@ export async function runStandaloneCli(argv = process.argv.slice(2)) {
   return controller;
 }
 
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+if (isDirectExecution(import.meta.url)) {
   void runStandaloneCli();
 }

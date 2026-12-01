@@ -1,13 +1,16 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Assembles the modular ES files under src/ into the root
  * classic scripts (/styles.css and /app.js) required by the Antigravity
  * Sidecar Webview sandbox.
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
+import { isDirectExecution } from '../shared/entrypoint-utils.mjs';
 
 const PANEL_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -566,7 +569,39 @@ function validateBundleImport(
   }
 }
 
-export function buildBundle(panelDir = PANEL_DIR) {
+export function verifyVersionConsistency(repoRoot, { sync = false } = {}) {
+  const versionPath = join(repoRoot, 'VERSION');
+  if (!existsSync(versionPath)) return null;
+  const rootVersion = readFileSync(versionPath, 'utf8').trim();
+  if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(rootVersion)) {
+    throw new Error(`Invalid SemVer in VERSION: "${rootVersion}"`);
+  }
+  const manifests = [
+    join(repoRoot, 'plugin.json'),
+    join(repoRoot, 'sidecars', 'panel', 'package.json'),
+  ];
+  for (const manifestPath of manifests) {
+    if (!existsSync(manifestPath)) continue;
+    const raw = readFileSync(manifestPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed.version !== rootVersion) {
+      if (sync) {
+        parsed.version = rootVersion;
+        writeFileSync(manifestPath, `${JSON.stringify(parsed, null, 2)}\n`, 'utf8');
+      } else {
+        throw new Error(
+          `Version mismatch in ${manifestPath}: expected "${rootVersion}" from VERSION, found "${parsed.version}"`
+        );
+      }
+    }
+  }
+  return rootVersion;
+}
+
+export function buildBundle(panelDir = PANEL_DIR, { syncVersion = false } = {}) {
+  const repoRoot = resolve(panelDir, '..', '..');
+  const rootVersion = verifyVersionConsistency(repoRoot, { sync: syncVersion }) || '0.2.0';
+
   const cssOrder = [
     'src/styles/tokens.css',
     'src/styles/base.css',
@@ -591,6 +626,7 @@ export function buildBundle(panelDir = PANEL_DIR) {
   const jsOrder = [
     'shared/settings-normalization.mjs',
     'shared/telemetry-display-rules.mjs',
+    'shared/quota-thresholds.mjs',
     'shared/window-bridge-protocol.mjs',
     'shared/host-i18n-protocol.mjs',
     'src/icons/svgRegistry.js',
@@ -720,7 +756,13 @@ export function buildBundle(panelDir = PANEL_DIR) {
   const jsBundle = `(() => {\n'use strict';\n\n${innerModules}\n})();\n`;
   new Script(jsBundle, { filename: 'app.js' });
 
-  const ver = Date.now();
+  const contentHash = createHash('sha256')
+    .update(cssBundle)
+    .update('\0')
+    .update(jsBundle)
+    .digest('hex')
+    .slice(0, 8);
+  const ver = `${rootVersion}-${contentHash}`;
   const indexHtmlPath = join(panelDir, 'index.html');
   const html = existsSync(indexHtmlPath)
     ? readFileSync(indexHtmlPath, 'utf8')
@@ -740,6 +782,6 @@ export function buildBundle(panelDir = PANEL_DIR) {
   );
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  buildBundle();
+if (isDirectExecution(import.meta.url)) {
+  buildBundle(PANEL_DIR, { syncVersion: process.argv.includes('--sync-version') });
 }

@@ -1,24 +1,27 @@
 #!/usr/bin/env node
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Pure Node.js whitelist packager for `usage-monitor.zip`.
+ * @fileoverview Pure Node.js whitelist packager for `agy-pulse.zip`.
  *
- * Packs ONLY the runtime-essential plugin files (~520 KB compressed) into a
- * cross-platform PKZIP archive prefixed with `usage-monitor/`, excluding dev-only
- * frontend sources (`src/`), unit tests (`test/`), build scripts (`scripts/`),
- * README preview PNGs (`assets/*.png`), local data (`.data/`), and planning docs (`plan/`).
+ * Packs ONLY the runtime-essential plugin files into a cross-platform PKZIP
+ * archive prefixed with `agy-pulse/`, excluding dev-only frontend sources (`src/`),
+ * unit tests (`test/`), build scripts (`scripts/`), README preview PNGs (`assets/*.png`),
+ * local data (`.data/`), and planning docs (`plan/`).
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
+import { isDirectExecution } from '../shared/entrypoint-utils.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_REPO_ROOT = resolve(__dirname, '..', '..', '..');
-export const DEFAULT_ZIP_OUT = join(DEFAULT_REPO_ROOT, 'dist', 'usage-monitor.zip');
-export const RELEASE_ARCHIVE_ROOT = 'usage-monitor';
+export const DEFAULT_ZIP_OUT = join(DEFAULT_REPO_ROOT, 'dist', 'agy-pulse.zip');
+export const RELEASE_ARCHIVE_ROOT = 'agy-pulse';
 
 const ROOT_WHITELIST = Object.freeze([
+  'VERSION',
   'plugin.json',
   'mcp_config.json',
   'pricing-catalog.json',
@@ -255,7 +258,7 @@ function parseCliOutArg(argv) {
   return DEFAULT_ZIP_OUT;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isDirectExecution(import.meta.url)) {
   const outFile = parseCliOutArg(process.argv.slice(2));
   const summary = packReleaseZip({ repoRoot: DEFAULT_REPO_ROOT, outFile });
   console.log(

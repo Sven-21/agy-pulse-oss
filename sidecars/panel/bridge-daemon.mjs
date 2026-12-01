@@ -1,16 +1,15 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Antigravity IDE / 2.0 / CLI 独立后台守护进程 (`bridge-daemon.mjs`)。
  *
  * 由 `mcp-entry.mjs` 托管拉起（亦支持命令行 `--standalone` 直接启动），负责：
  * 1. 动态探测本机运行中的 `agy` (`daemon/hub_*.json` / `--hub` / `remote-control`) 或 `language_server` 端点；
- * 2. 在桌面端 / IDE 环境启动本地回环桥接服务并通过 CDP 挂载监控胶囊；
- * 3. 当配置了 `USAGE_MONITOR_STANDALONE_PORT` 或 `settings.json` 中的 `standalonePort`（`1024..65535`）时，
+ * 2. 当配置了 `USAGE_MONITOR_STANDALONE_PORT` 或 `settings.json` 中的 `standalonePort`（`1024..65535`）时，
  *    自动在后台托管独立 Web 监控端口，无需手工另开进程；
- * 4. 收到父进程 `SHUTDOWN_DISPOSE` 指令或终止信号时，主动清理窗口浮层与独立端口并平滑退出。
+ * 3. 收到父进程 `SHUTDOWN_DISPOSE` 指令或终止信号时，主动清理独立端口并平滑退出。
  */
 
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isDirectExecution } from './shared/entrypoint-utils.mjs';
 
 export async function startBridgeDaemon() {
   const [
@@ -162,8 +161,7 @@ export async function startBridgeDaemon() {
   return controller;
 }
 
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+if (isDirectExecution(import.meta.url)) {
   const cliArgs = process.argv.slice(2);
   if (cliArgs.includes('--standalone') || cliArgs.includes('--help') || cliArgs.includes('-h')) {
     void import('./standalone.mjs').then(({ runStandaloneCli }) => runStandaloneCli(cliArgs));

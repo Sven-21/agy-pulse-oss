@@ -16,6 +16,7 @@ test('pack-release-zip ships only runtime-essential files, excludes dev bloat, a
 
   // Required runtime files exist in whitelist
   for (const mustHave of [
+    'VERSION',
     'plugin.json',
     'mcp_config.json',
     'pricing-catalog.json',
@@ -32,10 +33,9 @@ test('pack-release-zip ships only runtime-essential files, excludes dev bloat, a
     'sidecars/panel/cli-statusline.mjs',
     'sidecars/panel/trajectory-metrics.mjs',
     'sidecars/panel/backend/api-actions.mjs',
-    'sidecars/panel/backend/host-i18n/index.mjs',
-    'sidecars/panel/backend/account-credentials.ps1',
     'sidecars/panel/shared/settings-normalization.mjs',
-    'sidecars/panel/shared/host-i18n-protocol.mjs',
+    'sidecars/panel/shared/quota-thresholds.mjs',
+    'sidecars/panel/shared/entrypoint-utils.mjs',
   ]) {
     assert.ok(relFiles.includes(mustHave), `Release whitelist must include ${mustHave}`);
   }
@@ -60,7 +60,7 @@ test('pack-release-zip ships only runtime-essential files, excludes dev bloat, a
     }
   });
 
-  const zipPath = join(workDir, 'usage-monitor.zip');
+  const zipPath = join(workDir, 'agy-pulse.zip');
   const extractDir = join(workDir, 'extracted');
   const summary = packReleaseZip({ repoRoot: DEFAULT_REPO_ROOT, outFile: zipPath });
 
@@ -71,7 +71,7 @@ test('pack-release-zip ships only runtime-essential files, excludes dev bloat, a
     `Runtime-only ZIP should stay compact (<900 KB), got ${(summary.zipBytes / 1024).toFixed(1)} KB`
   );
 
-  // Extract via OS-native expander (same path used by plugin-updater.mjs, where extractDir already exists)
+  // Extract via OS-native expander
   mkdirSync(extractDir, { recursive: true });
   if (process.platform === 'win32') {
     execFileSync(
@@ -88,10 +88,10 @@ test('pack-release-zip ships only runtime-essential files, excludes dev bloat, a
     execFileSync('unzip', ['-oq', zipPath, '-d', extractDir], { stdio: 'pipe' });
   }
 
-  const pluginRoot = join(extractDir, 'usage-monitor');
+  const pluginRoot = join(extractDir, 'agy-pulse');
   assert.ok(existsSync(join(pluginRoot, 'plugin.json')));
   const manifest = JSON.parse(readFileSync(join(pluginRoot, 'plugin.json'), 'utf8'));
-  assert.equal(manifest.name, 'usage-monitor');
+  assert.equal(manifest.name, 'agy-pulse');
   assert.ok(existsSync(join(pluginRoot, manifest.logo)));
 
   // Verify zero broken syntax and clean standalone ESM load from the extracted clean tree (no src/, test/, package.json)

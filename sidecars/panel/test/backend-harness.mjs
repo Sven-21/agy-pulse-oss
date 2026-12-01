@@ -28,6 +28,7 @@ const DEFAULT_BUNDLED_CATALOG = {
 const BACKEND_MODULE_FILES = [
   '../shared/settings-normalization.mjs',
   '../shared/telemetry-display-rules.mjs',
+  '../shared/quota-thresholds.mjs',
   '../shared/window-bridge-protocol.mjs',
   '../shared/host-i18n-protocol.mjs',
   '../shared/workspace-uri.mjs',

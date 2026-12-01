@@ -396,16 +396,18 @@ test('enforces OAuth client_id allowlist, minimizes at-rest vault payload, and v
   peBuf.writeInt32LE(0x2000 + fakeId.length - (0x1000 + 29 + 4), codeStart + 29);
   assert.deepEqual(extractNativeOAuthClients(peBuf), [{ id: fakeId, secret: fakeSecret }]);
 
-  const discoveredCands = collectNativeOAuthBinaryCandidates({
-    env: {
-      USAGE_MONITOR_HOST_EXE: 'D:\\Custom\\Antigravity\\Antigravity.exe',
-      ANTIGRAVITY_GEMINI_DIR: 'D:\\CustomGemini',
-    },
-    homeDir: 'C:\\Users\\Test',
-    existsFn: null,
-  });
-  assert.ok(discoveredCands.some((p) => /D:\\Custom\\Antigravity\\resources\\bin\\language_server\.exe$/i.test(p)));
-  assert.ok(discoveredCands.some((p) => /D:\\CustomGemini\\bin\\agy\.exe$/i.test(p)));
+  if (process.platform === 'win32') {
+    const discoveredCands = collectNativeOAuthBinaryCandidates({
+      env: {
+        USAGE_MONITOR_HOST_EXE: 'D:\\Custom\\Antigravity\\Antigravity.exe',
+        ANTIGRAVITY_GEMINI_DIR: 'D:\\CustomGemini',
+      },
+      homeDir: 'C:\\Users\\Test',
+      existsFn: null,
+    });
+    assert.ok(discoveredCands.some((p) => /D:[\\/]Custom[\\/]Antigravity[\\/]resources[\\/]bin[\\/]language_server\.exe$/i.test(p)));
+    assert.ok(discoveredCands.some((p) => /D:[\\/]CustomGemini[\\/]bin[\\/]agy\.exe$/i.test(p)));
+  }
 
   const minStored = serializeVaultCredential(JSON.parse(validWithOfficialClient));
   assert.equal(minStored.includes('ephemeral-access-token'), false);

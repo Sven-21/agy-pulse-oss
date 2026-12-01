@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "host": {
+    "agy-pulse-host": {
       "command": "node",
       "args": [
         "${PLUGIN_ROOT}/sidecars/panel/mcp-entry.mjs"

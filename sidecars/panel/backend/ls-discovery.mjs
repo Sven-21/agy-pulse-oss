@@ -1,3 +1,4 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Antigravity Hub / Language Server 本地守护文件与进程自动发现器。
  *
@@ -278,7 +279,7 @@ function readLinuxProcCandidates() {
   return results;
 }
 
-async function listCandidateOsProcesses(platform, execCmdFn) {
+async function listCandidateOsProcesses(platform, execCmdFn, procFs = null) {
   if (platform === 'win32') {
     const psScript =
       "Get-CimInstance Win32_Process -Filter \"Name LIKE 'agy%' OR Name LIKE 'antigravity-cli%' OR Name LIKE 'language_server%'\" | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress";
@@ -301,7 +302,7 @@ async function listCandidateOsProcesses(platform, execCmdFn) {
       }));
   }
 
-  if (platform === 'linux') {
+  if (platform === 'linux' && !procFs) {
     const procList = readLinuxProcCandidates();
     if (procList.length > 0) return procList;
   }
@@ -456,7 +457,7 @@ export async function discoverAntigravityLsEndpoint(options = {}) {
   // 2. 回退枚举操作系统进程并解析监听端口
   let rawProcs = [];
   try {
-    rawProcs = await listCandidateOsProcesses(platform, execCmdFn);
+    rawProcs = await listCandidateOsProcesses(platform, execCmdFn, procFs);
   } catch {
     return null;
   }

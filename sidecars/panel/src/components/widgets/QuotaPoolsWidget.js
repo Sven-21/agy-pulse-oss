@@ -1,7 +1,8 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Standalone decoupled Quota Pools Widget (`QuotaPoolsWidget.js`).
  * Renders dynamic multi-pool quota bars (Gemini, Argon/Carbon, Claude & GPT)
- * and weekly summary footer for both `LiveOverviewView` and `WindowOverlayShell`.
+ * and weekly summary footer.
  */
 
 import { defineComponent } from '../../core/component.js';
@@ -21,6 +22,7 @@ import {
 } from '../../core/formatters.js';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
+import { resolveQuotaRedline } from '../../../shared/quota-thresholds.mjs';
 
 /**
  * 归一化动态配额池列表；在官方配额尚未返回时回退预占 Gemini 与 Claude & GPT 两个标准池槽位。
@@ -203,9 +205,11 @@ function syncQuotaWindowMeter({
     patchClasses(fillReservedEl, { 'is-active': false, 'has-sep': false });
   }
 
+  const remVal = hasData ? Math.max(0, Math.min(100, 100 - usedVal)) : null;
+  const redline = hasData ? resolveQuotaRedline(remVal) : 'unknown';
   patchClasses(fillEl, {
-    'tone-warn': usedVal >= 70 && usedVal < 85,
-    'tone-danger': usedVal >= 85,
+    'tone-warn': redline === 'warn',
+    'tone-danger': redline === 'critical',
   });
 }
 

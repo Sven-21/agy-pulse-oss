@@ -1,3 +1,4 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Antigravity CLI (`agy`) 轻量底部状态栏入口 (`cli-statusline.mjs`)。
  *
@@ -9,20 +10,17 @@
  * 2. 联动用户偏好设置中的胶囊槽位顺序（`topbarCapsuleSlots`）与开关（`enableCliStatusLine`），
  *    向 `stdout` 输出单行 24-bit ANSI 状态胶囊。
  *
- * 同时支持直接在 `/statusline` 命令末尾传入定制参数，及手动管理命令：
+ * 同时支持直接在 `/statusline` 命令末尾传入定制参数：
  * - `--slots tps,ttft,cache_hit,session_cost,quota_auto,context`（支持预设名 `compact` / `balanced` / `full` / `auto`）
  * - `--preset compact|balanced|full`
  * - `--multi` / `--no-multi`（开关多会话计数指示）
  * - `--anomaly` / `--no-anomaly`（开关最近一步异常角标）
  * - `--lang zh-CN|en-US|auto`、`--no-color`
- * - `node sidecars/panel/cli-statusline.mjs --install [--preset full --no-multi ...]`
- * - `node sidecars/panel/cli-statusline.mjs --uninstall`
  */
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import {
   extractLiveActivity,
   extractModelSteps,
@@ -59,6 +57,8 @@ import {
   saveJson,
 } from './backend/config.mjs';
 import { computeStepCost, createStepModelResolver } from './backend/model-pricing.mjs';
+import { isDirectExecution } from './shared/entrypoint-utils.mjs';
+import { resolveTightestQuotaWindow } from './shared/quota-thresholds.mjs';
 import { isThirdPartyPoolText } from './shared/telemetry-display-rules.mjs';
 import { normalizePathForWorkspaceMatch } from './shared/workspace-uri.mjs';
 
@@ -1009,6 +1009,7 @@ export function buildMergedCliCapsuleContext({
   const rawQuotas =
     (snapQuotaFresh && snapshot?.quotas) || buildStdinFallbackQuotas(stdinData) || null;
   const mergedQuotas = selectCliActiveQuotaPool(rawQuotas, activeModelHint);
+  const tightestQuota = resolveTightestQuotaWindow(mergedQuotas);
 
   const hasTelemetry = Boolean(
     stdinData || localMetrics?.found || snapActive || mergedQuotas
@@ -1042,6 +1043,7 @@ export function buildMergedCliCapsuleContext({
     sessionAnomalyCount:
       localMetrics?.sessionAnomalyCount ?? snapActive?.sessionAnomalyCount ?? 0,
     quotas: mergedQuotas,
+    quotaRedline: tightestQuota?.redline || 'unknown',
   };
 }
 
@@ -1156,10 +1158,8 @@ export async function runCliStatusLineMain(argv = process.argv.slice(2)) {
   }
 }
 
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';
 const isDirectEntry =
-  (invokedPath && invokedPath === fileURLToPath(import.meta.url)) ||
-  import.meta.url.endsWith('#autorun');
+  isDirectExecution(import.meta.url) || import.meta.url.endsWith('#autorun');
 if (isDirectEntry) {
   runCliStatusLineMain().catch(() => {
     // 严格保证静默退出 0，绝不触发 CLI 连续 30 次失败熔断器

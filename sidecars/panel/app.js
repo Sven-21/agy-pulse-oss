@@ -901,6 +901,154 @@ function scaleBucketsExact(buckets, keys, targetTotal) {
 return { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact };
 })();
 
+// --- shared/quota-thresholds.mjs ---
+const { DEFAULT_QUOTA_THRESHOLDS, normalizeQuotaThresholds, resolveQuotaRedline, resolveQuotaToneClass, resolveTightestQuotaWindow } = (() => {
+/**
+ * @fileoverview Single Source of Truth for AGY Pulse quota thresholds and redline classification.
+ *
+ * All surfaces (telemetry-builder, /pulse/v1/quota, BudgetWidget, metricRegistry,
+ * cli-statusline) unify on Remaining % using this sole module.
+ */
+
+const DEFAULT_QUOTA_THRESHOLDS = Object.freeze({
+  warnRemainingPct: 30,
+  criticalRemainingPct: 15,
+});
+
+/**
+ * Normalizes custom quota remaining-% thresholds while preserving the invariant
+ * `0 <= criticalRemainingPct < warnRemainingPct <= 100`.
+ *
+ * @param {unknown} raw
+ * @returns {{ warnRemainingPct: number, criticalRemainingPct: number }}
+ */
+function normalizeQuotaThresholds(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_QUOTA_THRESHOLDS };
+  }
+  const warnRaw = Number(raw.warnRemainingPct);
+  const critRaw = Number(raw.criticalRemainingPct);
+  const warn =
+    Number.isFinite(warnRaw) && warnRaw > 1 && warnRaw <= 100
+      ? Math.round(warnRaw)
+      : DEFAULT_QUOTA_THRESHOLDS.warnRemainingPct;
+  const crit =
+    Number.isFinite(critRaw) && critRaw >= 0 && critRaw < warn
+      ? Math.round(critRaw)
+      : Math.min(DEFAULT_QUOTA_THRESHOLDS.criticalRemainingPct, warn - 1);
+  return {
+    warnRemainingPct: warn,
+    criticalRemainingPct: Math.max(0, crit),
+  };
+}
+
+/**
+ * Classifies a remaining-percentage reading into a unified redline status.
+ *
+ * @param {number|null|undefined} remainingPct
+ * @param {{ warnRemainingPct?: number, criticalRemainingPct?: number }} [thresholds]
+ * @returns {'ok' | 'warn' | 'critical' | 'unknown'}
+ */
+function resolveQuotaRedline(remainingPct, thresholds = DEFAULT_QUOTA_THRESHOLDS) {
+  if (remainingPct === null || remainingPct === undefined || remainingPct === '') {
+    return 'unknown';
+  }
+  const pct = Number(remainingPct);
+  if (!Number.isFinite(pct)) {
+    return 'unknown';
+  }
+  const norm = normalizeQuotaThresholds(thresholds);
+  const clamped = Math.max(0, Math.min(100, pct));
+  if (clamped <= norm.criticalRemainingPct) return 'critical';
+  if (clamped <= norm.warnRemainingPct) return 'warn';
+  return 'ok';
+}
+
+/**
+ * Maps a remaining-percentage reading to the shared UI CSS tone class.
+ *
+ * @param {number|null|undefined} remainingPct
+ * @param {{ warnRemainingPct?: number, criticalRemainingPct?: number }} [thresholds]
+ * @returns {'' | 'tone-warn' | 'tone-danger'}
+ */
+function resolveQuotaToneClass(remainingPct, thresholds = DEFAULT_QUOTA_THRESHOLDS) {
+  const redline = resolveQuotaRedline(remainingPct, thresholds);
+  if (redline === 'critical') return 'tone-danger';
+  if (redline === 'warn') return 'tone-warn';
+  return '';
+}
+
+/**
+ * Finds the tightest (lowest remaining %) window across all available quota pools.
+ *
+ * @param {object|null|undefined} quotas
+ * @param {{ warnRemainingPct?: number, criticalRemainingPct?: number }} [thresholds]
+ * @returns {{
+ *   poolKey: string,
+ *   poolLabel: string,
+ *   window: '5h' | 'weekly',
+ *   remainingPct: number,
+ *   resetTime: string | null,
+ *   redline: 'ok' | 'warn' | 'critical' | 'unknown'
+ * } | null}
+ */
+function resolveTightestQuotaWindow(quotas, thresholds = DEFAULT_QUOTA_THRESHOLDS) {
+  if (!quotas || typeof quotas !== 'object') return null;
+  const candidates = [];
+  const pools = Array.isArray(quotas.pools) ? quotas.pools : [];
+  for (const pool of pools) {
+    if (!pool || typeof pool !== 'object') continue;
+    const poolKey = String(pool.poolKey || pool.family || pool.poolLabel || 'Unknown');
+    const poolLabel = String(pool.poolLabel || pool.family || poolKey);
+    if (pool.remainingPct !== null && pool.remainingPct !== undefined) {
+      const rem = Number(pool.remainingPct);
+      if (Number.isFinite(rem)) {
+        candidates.push({
+          poolKey,
+          poolLabel,
+          window: '5h',
+          remainingPct: Math.max(0, Math.min(100, +rem.toFixed(1))),
+          resetTime: pool.resetTime || null,
+        });
+      }
+    }
+    if (pool.weeklyRemainingPct !== null && pool.weeklyRemainingPct !== undefined) {
+      const rem = Number(pool.weeklyRemainingPct);
+      if (Number.isFinite(rem)) {
+        candidates.push({
+          poolKey,
+          poolLabel,
+          window: 'weekly',
+          remainingPct: Math.max(0, Math.min(100, +rem.toFixed(1))),
+          resetTime: pool.weeklyResetTime || null,
+        });
+      }
+    }
+  }
+  if (candidates.length === 0 && quotas.weekly?.remainingPct != null) {
+    const rem = Number(quotas.weekly.remainingPct);
+    if (Number.isFinite(rem)) {
+      const poolKey = String(quotas.weekly.poolFamily || 'Weekly');
+      candidates.push({
+        poolKey,
+        poolLabel: poolKey,
+        window: 'weekly',
+        remainingPct: Math.max(0, Math.min(100, +rem.toFixed(1))),
+        resetTime: quotas.weekly.resetTime || null,
+      });
+    }
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => a.remainingPct - b.remainingPct);
+  const tightest = candidates[0];
+  return {
+    ...tightest,
+    redline: resolveQuotaRedline(tightest.remainingPct, thresholds),
+  };
+}
+return { DEFAULT_QUOTA_THRESHOLDS, normalizeQuotaThresholds, resolveQuotaRedline, resolveQuotaToneClass, resolveTightestQuotaWindow };
+})();
+
 // --- shared/window-bridge-protocol.mjs ---
 const { WINDOW_BRIDGE_KEY, WINDOW_BRIDGE_ROUTE_KEY, WINDOW_BRIDGE_ENDPOINT_KEY, WINDOW_BRIDGE_ENDPOINT_HEADER, LOCAL_ENDPOINT_ID, WINDOW_OVERLAY_KEY, CONTEXT_WINDOWS_GLOBAL_KEY, WINDOW_OVERLAY_METHODS, BRIDGE_API_ROUTE_DEFS, BRIDGE_API_PATHS, readInjectedWindowBridge } = (() => {
 const WINDOW_BRIDGE_KEY = '__AGUsageMonitorBridge';
@@ -20331,11 +20479,12 @@ return { createSessionLineChart, createModelFitChart };
 
 // --- src/registries/metricRegistry.js ---
 const { CAPSULE_METRIC_KEYS, getCapsuleMetricOptions, getOverviewMetricOptions, resolveQuotaCapsuleSummary, resolveSpecificQuotaSlotSummary, resolveCapsuleMetricPresentation, resolveOverviewMetricCell } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Decoupled Metric Registry (`metricRegistry.js`).
  * Centralizes presentation & option metadata for:
- * 1. Topbar / Composer Capsule Slots (1..5 items out of 13 metrics)
- * 2. Live Overview / Hover First-Row Metric Matrix (1..4 items out of 9 metrics)
+ * 1. CLI StatusLine Slots (1..5 items out of 13 metrics)
+ * 2. Live Overview First-Row Metric Matrix (1..4 items out of 9 metrics)
  */
 
 
@@ -20693,9 +20842,10 @@ function resolveCapsuleMetricPresentation(metricKey, slotCtx, ringCircumference)
   const quotaDashOffset = hasQuotaPct
     ? +(ringCircumference * (1 - clampedPct / 100)).toFixed(2)
     : ringCircumference;
-  const isDanger = Boolean(hasQuotaPct && clampedPct <= 15);
-  const isWarn = Boolean(hasQuotaPct && !isDanger && clampedPct <= 30);
-  const toneClass = isDanger ? 'tone-danger' : isWarn ? 'tone-warn' : '';
+  const quotaRedline = hasQuotaPct ? resolveQuotaRedline(clampedPct) : 'unknown';
+  const isDanger = quotaRedline === 'critical';
+  const isWarn = quotaRedline === 'warn';
+  const toneClass = hasQuotaPct ? resolveQuotaToneClass(clampedPct) : '';
   return {
     hidden: false,
     metric: metricKey,
@@ -20915,12 +21065,10 @@ function resolveOverviewMetricCell(metricKey, cellCtx = {}) {
   }
 
   const quotaSum = resolveQuotaCapsuleSummary(quotas);
-  const quotaToneCls =
-    quotaSum && quotaSum.roundedPct <= 15
-      ? 'cell-value tone-danger'
-      : quotaSum && quotaSum.roundedPct <= 30
-        ? 'cell-value tone-warn'
-        : 'cell-value';
+  const quotaTone = quotaSum
+    ? resolveQuotaToneClass(quotaSum.roundedPct, quotas?.thresholds)
+    : '';
+  const quotaToneCls = quotaTone ? `cell-value ${quotaTone}` : 'cell-value';
   return {
     key: 'quota_tightest',
     label: t('ovMetric.quota_tightest'),
@@ -21657,10 +21805,11 @@ return { CTX_CHANNEL_DEFS, ContextWindowWidget };
 
 // --- src/components/widgets/QuotaPoolsWidget.js ---
 const { buildQuotaPoolItems, createPoolQuotaRow, formatQuotaSummaryFooter, syncPoolQuotaRow, quotaPoolRowSig, formatAccountTierBadge, maskAccountLabel, QuotaPoolsWidget } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Standalone decoupled Quota Pools Widget (`QuotaPoolsWidget.js`).
  * Renders dynamic multi-pool quota bars (Gemini, Argon/Carbon, Claude & GPT)
- * and weekly summary footer for both `LiveOverviewView` and `WindowOverlayShell`.
+ * and weekly summary footer.
  */
 
 
@@ -21845,9 +21994,11 @@ function syncQuotaWindowMeter({
     patchClasses(fillReservedEl, { 'is-active': false, 'has-sep': false });
   }
 
+  const remVal = hasData ? Math.max(0, Math.min(100, 100 - usedVal)) : null;
+  const redline = hasData ? resolveQuotaRedline(remVal) : 'unknown';
   patchClasses(fillEl, {
-    'tone-warn': usedVal >= 70 && usedVal < 85,
-    'tone-danger': usedVal >= 85,
+    'tone-warn': redline === 'warn',
+    'tone-danger': redline === 'critical',
   });
 }
 

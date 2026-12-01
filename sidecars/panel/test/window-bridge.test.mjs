@@ -3500,10 +3500,10 @@ test('Antigravity IDE iframe route association, LS process discovery, and 0-tool
       method: 'initialize',
       params: { protocolVersion: '2025-03-26' },
     },
-    '1.4.4'
+    '0.2.0'
   );
   assert.equal(initResp.result.protocolVersion, '2025-03-26');
-  assert.equal(initResp.result.serverInfo.name, 'usage-monitor-host');
+  assert.equal(initResp.result.serverInfo.name, 'agy-pulse-host');
 
   assert.equal(
     handleMcpJsonRpcMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }),

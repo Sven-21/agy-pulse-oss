@@ -1,11 +1,9 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Antigravity CLI (`agy`) 底部状态栏胶囊 (`statusLine`) 配置管理与终端 ANSI 渲染器。
  *
  * 负责两部分纯逻辑与安全落盘职责：
- * 1. 无损维护 `~/.gemini/antigravity-cli/settings.json` 中的 `statusLine` 配置：
- *    - 仅当 `~/.gemini/antigravity-cli` 目录已存在时生效；
- *    - 若用户已自行配置第三方 `statusLine.command`（非本插件 `cli-statusline.mjs`），严格原样保留绝不覆盖；
- *    - 开启时默认以 `stack_with_default: false` 单行内联接管底栏（左侧保留 `? for shortcuts`，中间渲染无底色监控指标，右侧保留 `auto · Model · effort`）；关闭时干净移除本插件托管项；
+ * 1. 只读检测 `~/.gemini/antigravity-cli/settings.json` 中的 `statusLine` 状态（并生成粘贴片段）；
  * 2. 将 13 项胶囊槽位（`TOPBAR_SLOT_KEYS`）与多会话状态渲染为兼容 Windows `cmd.exe` (CP936) /
  *    PowerShell / Windows Terminal / macOS / Linux 的单行无底色 24-bit ANSI 状态条（仅使用标准前景 CSI SGR，
  *    避免深色背景色块突兀及 OSC 序列干扰 Bubble Tea 宽度计算）。
@@ -34,6 +32,7 @@ import {
   hasArgonWeeklyQuotaPool,
   resolveCapsuleQuotaSlotPct,
 } from '../shared/telemetry-display-rules.mjs';
+import { resolveQuotaRedline } from '../shared/quota-thresholds.mjs';
 
 export const CLI_STATUSLINE_GAUGE_STYLES = Object.freeze(['pill', 'bar', 'compact']);
 
@@ -948,8 +947,9 @@ function cliRenderSingleSlot(
 
   const quotaPct = hasTelemetry ? cliResolveQuotaPct(slotCtx.quotas, metricKey) : null;
   const prefix = cliResolveQuotaSlotPrefix(metricKey, isEn);
-  const isDanger = quotaPct != null && quotaPct <= 15;
-  const isWarn = !isDanger && quotaPct != null && quotaPct <= 30;
+  const quotaRedline = resolveQuotaRedline(quotaPct);
+  const isDanger = quotaRedline === 'critical';
+  const isWarn = quotaRedline === 'warn';
   const pctSgr = isDanger
     ? `${SGR_BOLD}${SGR_FG_DANGER}`
     : isWarn
