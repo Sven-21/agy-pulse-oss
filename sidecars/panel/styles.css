@@ -1,95 +1,84 @@
 /* --- src/styles/tokens.css --- */
+/* Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0) */
 /*
- * Semantic Design Tokens for Antigravity Usage & Speed Monitor.
- * All visual tokens derive from host CSS variables and perceptual color-mix(),
- * eliminating hardcoded hex colors across components and views.
+ * Semantic Design Tokens for AGY Pulse.
+ * Unified high-contrast modern theme (Light & Dark), 5-stop readable font scale
+ * (11.5px / 12px / 13px / 18px / 26px) scaled by --ui-panel-zoom,
+ * density presets (comfortable / compact), and @container sidebar breakpoints.
  */
 
 :root,
 :host {
-  /* Cross-Platform Typography Stacks (macOS SF Pro / SF Mono + Windows / Linux Fallbacks) */
+  /* Cross-Platform Typography Stacks */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, monospace;
 
-  /* Architectural Geometry: Only Top Nav uses --radius-pill */
+  /* Architectural Geometry */
   --radius-pill: 999px;
-  --radius-sm: 4px;
-  --radius-xs: 2px;
+  --radius-md: 10px;
+  --radius-sm: 6px;
+  --radius-xs: 3px;
 
-  /* Host-Bridged Surfaces (Antigravity 2.0 + Antigravity IDE --vscode-* + safe fallback) */
-  --surface-bg: var(--background, var(--vscode-sideBar-background, var(--vscode-editor-background, hsl(0 0% 100%))));
-  --surface-panel: var(
-    --card,
-    var(
-      --background,
-      var(--vscode-editorWidget-background, var(--vscode-sideBar-background, var(--vscode-editor-background, hsl(0 0% 100%))))
-    )
-  );
-  --surface-subtle: color-mix(in srgb, var(--surface-panel) 97%, var(--text-primary) 3%);
-  --surface-track: color-mix(in srgb, var(--border-hairline) 42%, var(--surface-panel));
-  --surface-hover: color-mix(in srgb, var(--accent-primary) 6%, var(--surface-panel));
-  --surface-active: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-panel));
+  /* High-Contrast Light Surfaces (default): #f5f7fa canvas + #ffffff cards + crisp hairline */
+  --surface-bg: var(--background, var(--vscode-sideBar-background, var(--vscode-editor-background, #f5f7fa)));
+  --surface-panel: var(--card, #ffffff);
+  --surface-subtle: color-mix(in srgb, var(--surface-panel) 95%, var(--text-primary) 5%);
+  --surface-track: color-mix(in srgb, var(--border-hairline) 55%, var(--surface-panel));
+  --surface-hover: color-mix(in srgb, var(--accent-primary) 7%, var(--surface-panel));
+  --surface-active: color-mix(in srgb, var(--accent-primary) 13%, var(--surface-panel));
 
   /* Crisp 1px Hairline Borders */
   --border-hairline: color-mix(
     in srgb,
-    var(
-      --border,
-      var(
-        --vscode-widget-border,
-        var(
-          --vscode-panel-border,
-          var(--vscode-contrastBorder, color-mix(in srgb, var(--text-primary) 18%, var(--surface-panel)))
-        )
-      )
-    ) 82%,
+    var(--border, var(--vscode-widget-border, var(--vscode-panel-border, rgba(15, 23, 42, 0.14)))) 86%,
     var(--surface-panel)
   );
-  --border-strong: color-mix(in srgb, var(--border-hairline) 72%, var(--text-primary) 28%);
+  --border-strong: color-mix(in srgb, var(--border-hairline) 68%, var(--text-primary) 32%);
 
-  /* Typography Hierarchy & Scalable Font Tokens */
-  --fs-2xs: calc(10.5px * var(--ui-font-scale, 1));
-  --fs-xs: calc(11px * var(--ui-font-scale, 1));
-  --fs-sm: calc(11.5px * var(--ui-font-scale, 1));
-  --fs-md: calc(12px * var(--ui-font-scale, 1));
-  --fs-base-sm: calc(12.5px * var(--ui-font-scale, 1));
-  --fs-base: calc(13px * var(--ui-font-scale, 1));
-  --fs-body: calc(13px * var(--ui-font-scale, 1));
-  --fs-lg: calc(15px * var(--ui-font-scale, 1));
-  --fs-hero: calc(18px * var(--ui-font-scale, 1));
+  /* 5-Stop Readable Typography Hierarchy (11.5 / 12 / 13 / 18 / 26) scaled by --ui-panel-zoom */
+  --ui-panel-zoom: 1;
+  --fs-micro: calc(11.5px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-2xs: calc(11.5px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-xs: calc(11.5px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-sm: calc(11.5px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-md: calc(12px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-base-sm: calc(12px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-base: calc(13px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-body: calc(13px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-lg: calc(18px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-hero: calc(18px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
+  --fs-display: calc(26px * var(--ui-panel-zoom, var(--ui-font-scale, 1)));
 
-  --text-primary: var(--foreground, var(--vscode-foreground, var(--vscode-editor-foreground, hsl(215 22% 15%))));
-  --text-secondary: var(--muted-foreground, var(--vscode-descriptionForeground, hsl(215 12% 44%)));
-  --text-muted: color-mix(in srgb, var(--text-secondary) 74%, var(--surface-panel) 26%);
-  --text-inverse: var(--user-accent-contrast, var(--surface-panel));
+  /* WCAG AA High-Contrast Light Text (#111827 primary >=15:1, #475569 secondary >=7.2:1) */
+  --text-primary: var(--foreground, var(--vscode-foreground, var(--vscode-editor-foreground, #111827)));
+  --text-secondary: var(--muted-foreground, var(--vscode-descriptionForeground, #475569));
+  --text-muted: color-mix(in srgb, var(--text-secondary) 86%, var(--surface-panel) 14%);
+  --text-inverse: var(--user-accent-contrast, #ffffff);
 
   /* Semantic Telemetry Accents */
   --accent-primary: var(
     --user-accent-primary,
-    var(
-      --primary,
-      var(--vscode-textLink-foreground, var(--vscode-button-background, hsl(217 82% 51%)))
-    )
+    var(--primary, var(--vscode-textLink-foreground, var(--vscode-button-background, #2563eb)))
   );
   --accent-primary-soft: color-mix(in srgb, var(--accent-primary) 13%, transparent);
   --accent-primary-border: color-mix(in srgb, var(--accent-primary) 38%, var(--border-hairline));
 
-  --metric-speed: hsl(14 76% 52%);
+  --metric-speed: #d95322;
   --metric-speed-soft: color-mix(in srgb, var(--metric-speed) 14%, transparent);
 
-  --metric-ok: hsl(145 64% 41%);
+  --metric-ok: #15803d;
   --metric-ok-soft: color-mix(in srgb, var(--metric-ok) 14%, transparent);
 
-  --metric-info: hsl(197 82% 46%);
+  --metric-info: #0369a1;
   --metric-info-soft: color-mix(in srgb, var(--metric-info) 14%, transparent);
 
-  --metric-warn: hsl(35 88% 47%);
+  --metric-warn: #b45309;
   --metric-warn-soft: color-mix(in srgb, var(--metric-warn) 15%, transparent);
 
-  --metric-danger: hsl(4 78% 55%);
+  --metric-danger: #b91c1c;
   --metric-danger-soft: color-mix(in srgb, var(--metric-danger) 14%, transparent);
 
-  --quota-reserved: hsl(262 76% 58%);
+  --quota-reserved: #6d28d9;
   --quota-reserved-soft: color-mix(in srgb, var(--quota-reserved) 13%, transparent);
   --quota-reserved-border: color-mix(in srgb, var(--quota-reserved) 34%, transparent);
 
@@ -112,8 +101,8 @@
   --ctx-output: hsl(190 80% 38%);
 
   /* Elevation & Shadows */
-  --shadow-popover: 0 4px 12px rgb(0 0 0 / 0.22);
-  --shadow-overlay: 0 16px 38px rgb(0 0 0 / 0.38), 0 3px 10px rgb(0 0 0 / 0.22);
+  --shadow-popover: 0 4px 12px rgb(0 0 0 / 0.18);
+  --shadow-overlay: 0 16px 38px rgb(0 0 0 / 0.34), 0 3px 10px rgb(0 0 0 / 0.18);
 
   /* Fast Hardware-Accelerated Motion Tokens */
   --ease-fast: cubic-bezier(0.22, 1, 0.36, 1);
@@ -121,16 +110,52 @@
   --dur-fast: 140ms;
   --dur-normal: 180ms;
 
-  /* Spacing & Density */
+  /* Density-Aware Spacing (comfortable default) */
   --space-2: 6px;
   --space-3: 8px;
   --space-4: 10px;
   --space-5: 12px;
+  --card-pad-y: 11px;
+  --card-pad-x: 12px;
+  --card-gap: 10px;
 }
 
+:root[data-density="compact"],
+[data-density="compact"] {
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 7px;
+  --space-5: 9px;
+  --card-pad-y: 7px;
+  --card-pad-x: 9px;
+  --card-gap: 6px;
+}
+
+/* High-Contrast Light Mode explicit tokens */
+:root[data-color-scheme="light"],
+[data-color-scheme="light"] {
+  --surface-bg: #f5f7fa;
+  --surface-panel: #ffffff;
+  --border-hairline: rgba(15, 23, 42, 0.10);
+  --text-primary: #111827;
+  --text-secondary: #475569;
+  --text-muted: #5b6778;
+}
+
+/* High-Contrast Dark Mode: cards elevated ~4% brighter than #13161b canvas (#1c2028) */
 :root[data-color-scheme="dark"],
 :host([data-color-scheme="dark"]),
 [data-color-scheme="dark"] {
+  --surface-bg: #13161b;
+  --surface-panel: #1c2028;
+  --border-hairline: rgba(241, 245, 249, 0.11);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #8494aa;
+  --metric-ok: #4ade80;
+  --metric-info: #38bdf8;
+  --metric-warn: #fbbf24;
+  --metric-danger: #f87171;
   --quota-reserved: hsl(264 86% 72%);
   --ctx-assistant: hsl(216 30% 58%);
   --ctx-tool-results: hsl(168 72% 54%);
@@ -147,53 +172,467 @@
 :root[data-font-scale="sm"],
 :host([data-font-scale="sm"]),
 [data-font-scale="sm"] {
-  --ui-font-scale: 0.92;
-  --ui-panel-scale: 1;
+  --ui-font-scale: calc(0.92 * var(--ui-panel-zoom, 1));
 }
 
 :root[data-font-scale="md"],
 :host([data-font-scale="md"]),
 [data-font-scale="md"] {
-  --ui-font-scale: 1;
-  --ui-panel-scale: 1;
+  --ui-font-scale: var(--ui-panel-zoom, 1);
 }
 
 :root[data-font-scale="lg"],
 :host([data-font-scale="lg"]),
 [data-font-scale="lg"] {
-  --ui-font-scale: 1.14;
-  --ui-panel-scale: 1.09;
+  --ui-font-scale: calc(1.14 * var(--ui-panel-zoom, 1));
 }
 
 :root[data-font-scale="xl"],
 :host([data-font-scale="xl"]),
 [data-font-scale="xl"] {
-  --ui-font-scale: 1.28;
-  --ui-panel-scale: 1.18;
+  --ui-font-scale: calc(1.28 * var(--ui-panel-zoom, 1));
 }
 
-:host([data-font-scale]),
 [data-font-scale] {
-  --fs-2xs: calc(10.5px * var(--ui-font-scale, 1));
-  --fs-xs: calc(11px * var(--ui-font-scale, 1));
-  --fs-sm: calc(11.5px * var(--ui-font-scale, 1));
-  --fs-md: calc(12px * var(--ui-font-scale, 1));
-  --fs-base-sm: calc(12.5px * var(--ui-font-scale, 1));
-  --fs-base: calc(13px * var(--ui-font-scale, 1));
-  --fs-body: calc(13px * var(--ui-font-scale, 1));
-  --fs-lg: calc(15px * var(--ui-font-scale, 1));
-  --fs-hero: calc(18px * var(--ui-font-scale, 1));
+  --fs-base-sm: calc(12px * var(--ui-font-scale, var(--ui-panel-zoom, 1)));
 }
 
 @media (prefers-color-scheme: dark) {
   html[data-standalone="true"] {
     color-scheme: dark;
-    --background: hsl(222 18% 10%);
-    --card: hsl(222 16% 13%);
-    --border: hsl(220 14% 21%);
-    --foreground: hsl(214 24% 92%);
-    --muted-foreground: hsl(215 14% 63%);
-    --primary: hsl(217 86% 61%);
+    --background: #13161b;
+    --card: #1c2028;
+    --border: rgba(241, 245, 249, 0.12);
+    --foreground: #f1f5f9;
+    --muted-foreground: #94a3b8;
+    --primary: #60a5fa;
+  }
+}
+
+/* --- AGY Pulse v0.2 Topbar Zoom Controls --- */
+.header-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel);
+  padding: 1px;
+  flex-shrink: 0;
+}
+
+.zoom-step-btn,
+.zoom-pct-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom-step-btn:hover:not(:disabled),
+.zoom-pct-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.zoom-step-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* --- Collapsible Data Sources Status Strip & Migration Banner --- */
+.sources-status-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--space-2);
+}
+
+.sources-strip-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-panel);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  text-align: left;
+}
+
+.sources-asof-pill {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sources-asof-pill.is-degraded {
+  background: var(--metric-warn-soft);
+  color: var(--metric-warn);
+}
+
+.sources-strip-details {
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+
+.layout-preserved-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-primary-border);
+  background: var(--accent-primary-soft);
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+}
+
+/* --- Hero Budget & Quota Card (BudgetWidget) --- */
+.budget-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.budget-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  margin-left: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.budget-expand-btn {
+  border: 1px solid var(--border-hairline);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 2px 7px;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.budget-expand-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.budget-hero-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.budget-hero-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.budget-hero-pct {
+  font-family: var(--font-mono);
+  font-size: var(--fs-display);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.budget-hero-pct.tone-ok { color: var(--metric-ok); }
+.budget-hero-pct.tone-warn { color: var(--metric-warn); }
+.budget-hero-pct.tone-danger { color: var(--metric-danger); }
+
+.budget-hero-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.budget-hero-label {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.budget-hero-reset {
+  font-size: var(--fs-sm);
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.budget-forecast-line {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.budget-forecast-line.is-warn {
+  color: var(--metric-warn);
+  font-weight: 500;
+}
+
+.budget-compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.budget-pool-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.budget-pool-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-md);
+}
+
+.budget-pool-name {
+  color: var(--text-primary);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.budget-pool-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.budget-pool-reset {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.budget-pool-pct {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.budget-pool-pct.tone-ok { color: var(--metric-ok); }
+.budget-pool-pct.tone-warn { color: var(--metric-warn); }
+.budget-pool-pct.tone-danger { color: var(--metric-danger); }
+
+.budget-pool-bar-track {
+  height: 5px;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--surface-track);
+  overflow: hidden;
+}
+
+.budget-pool-bar-fill {
+  height: 100%;
+  width: var(--bar-pct, 0%);
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary);
+  transition: width var(--dur-fast) var(--ease-fast);
+}
+
+.budget-pool-bar-fill.tone-ok { background: var(--metric-ok); }
+.budget-pool-bar-fill.tone-warn { background: var(--metric-warn); }
+.budget-pool-bar-fill.tone-danger { background: var(--metric-danger); }
+
+.budget-details-drawer {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-hairline);
+}
+
+/* --- Quiet Idle & Alert Pills (LiveWorkersWidget) --- */
+.live-quiet-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+}
+
+.live-quiet-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--metric-ok);
+  flex-shrink: 0;
+}
+
+.live-worker-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--space-2);
+}
+
+.worker-alert-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-panel);
+  font-size: var(--fs-sm);
+}
+
+.worker-alert-role {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.worker-pill {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.worker-pill.is-warn {
+  background: var(--metric-warn-soft);
+  color: var(--metric-warn);
+}
+
+.worker-pill.is-danger {
+  background: var(--metric-danger-soft);
+  color: var(--metric-danger);
+}
+
+.worker-pill.is-cost {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+/* --- Declarative Local Feed Strip (LocalFeedWidget) --- */
+.local-feed-card {
+  padding: 7px 10px;
+}
+
+.local-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.local-feed-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-md);
+  min-width: 0;
+}
+
+.local-feed-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.local-feed-dot.is-fresh { background: var(--metric-ok); }
+.local-feed-dot.is-stale { background: var(--metric-warn); }
+.local-feed-dot.is-error { background: var(--metric-danger); }
+
+.local-feed-title {
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.local-feed-summary {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.local-feed-badge {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+.local-feed-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent-primary);
+  text-decoration: none;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+/* --- Narrow-Sidebar @container Breakpoints (280px and 360px) --- */
+.overview-modules-host {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+}
+
+.overview-widgets-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+}
+
+@container (max-width: 360px) {
+  .budget-pool-reset {
+    display: none;
+  }
+  .sources-strip-btn {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@container (max-width: 280px) {
+  .budget-hero-pct {
+    font-size: calc(22px * var(--ui-font-scale, 1));
+  }
+  .header-zoom-group {
+    display: none;
   }
 }
 

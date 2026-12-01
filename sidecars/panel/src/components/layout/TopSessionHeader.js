@@ -9,12 +9,18 @@ import { defineComponent } from '../../core/component.js';
 import { h, patchAttr, patchClasses, patchText } from '../../core/domPatch.js';
 import { i18nStore, t } from '../../i18n/index.js';
 import { createSvgIcon, patchSvgIcon } from '../../icons/SvgIcon.js';
+import { applyAppearanceToRoot } from '../../core/appearance.js';
+import {
+  PANEL_ZOOM_STEPS,
+  normalizePanelZoom,
+} from '../../../shared/settings-normalization.mjs';
 import {
   fetchTelemetry,
   formatAgentBadgeText,
   formatConversationMeta,
   getDefaultCtxInspectorAgentId,
   resolveHostRouteMatch,
+  saveSettingsPatch,
   selectConversation,
   telemetryStore,
 } from '../../store/telemetryStore.js';
@@ -95,6 +101,59 @@ export const TopSessionHeader = defineComponent({
       text: 'SSH',
     });
 
+    let currentPanelZoom = 1.0;
+
+    function applyStepZoom(nextZoom) {
+      const clamped = normalizePanelZoom(nextZoom);
+      currentPanelZoom = clamped;
+      syncZoomControls();
+      const curSettings = telemetryStore.getState().telemetry?.settings || {};
+      if (typeof document !== 'undefined' && document.documentElement) {
+        applyAppearanceToRoot(document.documentElement, { ...curSettings, panelZoom: clamped });
+      }
+      void saveSettingsPatch({ panelZoom: clamped }).catch(() => {});
+    }
+
+    function stepZoomBy(delta) {
+      const idx = Math.max(0, PANEL_ZOOM_STEPS.indexOf(normalizePanelZoom(currentPanelZoom)));
+      const nextIdx = Math.max(0, Math.min(PANEL_ZOOM_STEPS.length - 1, idx + delta));
+      applyStepZoom(PANEL_ZOOM_STEPS[nextIdx]);
+    }
+
+    const zoomOutBtn = h('button', {
+      type: 'button',
+      className: 'zoom-step-btn',
+      'aria-label': t('header.zoomOut'),
+      text: '−',
+      onClick: () => stepZoomBy(-1),
+    });
+    const zoomResetBtn = h('button', {
+      type: 'button',
+      className: 'zoom-pct-btn',
+      'aria-label': t('header.zoomReset'),
+      text: '100%',
+      onClick: () => applyStepZoom(1.0),
+    });
+    const zoomInBtn = h('button', {
+      type: 'button',
+      className: 'zoom-step-btn',
+      'aria-label': t('header.zoomIn'),
+      text: '+',
+      onClick: () => stepZoomBy(1),
+    });
+    const zoomGroupEl = h('div', { className: 'header-zoom-group', role: 'group', 'aria-label': t('header.zoomAria') }, [
+      zoomOutBtn,
+      zoomResetBtn,
+      zoomInBtn,
+    ]);
+
+    function syncZoomControls() {
+      const z = normalizePanelZoom(currentPanelZoom);
+      patchText(zoomResetBtn, `${Math.round(z * 100)}%`);
+      patchAttr(zoomOutBtn, 'disabled', z <= PANEL_ZOOM_STEPS[0]);
+      patchAttr(zoomInBtn, 'disabled', z >= PANEL_ZOOM_STEPS[PANEL_ZOOM_STEPS.length - 1]);
+    }
+
     const statusIcon = createSvgIcon('pulse', { size: 12 });
     const statusText = h('span', { text: t('header.statusLive') });
     const statusTag = h('span', { className: 'status-tag' }, [statusIcon, statusText]);
@@ -112,7 +171,7 @@ export const TopSessionHeader = defineComponent({
 
     const headerRowEl = h('div', { className: 'session-header' }, [
       h('div', { className: 'session-left' }, [convSelect.el]),
-      h('div', { className: 'session-right' }, [sshBadge, statusTag, refreshBtn]),
+      h('div', { className: 'session-right' }, [sshBadge, zoomGroupEl, statusTag, refreshBtn]),
     ]);
 
     const headerEl = h('header', { className: 'top-session-stack' }, [headerRowEl]);
@@ -194,6 +253,14 @@ export const TopSessionHeader = defineComponent({
       if (!uiSt.monitorVisible) return;
 
       patchAttr(refreshBtn, 'aria-label', t('header.ariaRefresh'));
+      patchAttr(zoomOutBtn, 'aria-label', t('header.zoomOut'));
+      patchAttr(zoomResetBtn, 'aria-label', t('header.zoomReset'));
+      patchAttr(zoomInBtn, 'aria-label', t('header.zoomIn'));
+      patchAttr(zoomGroupEl, 'aria-label', t('header.zoomAria'));
+      if (telemetry?.settings?.panelZoom !== undefined) {
+        currentPanelZoom = normalizePanelZoom(telemetry.settings.panelZoom);
+      }
+      syncZoomControls();
 
       const ep = telemetry?.endpoint;
       const isRemoteEndpoint = Boolean(ep?.isRemote);
@@ -382,7 +449,7 @@ export const TopSessionHeader = defineComponent({
 
     return {
       el: headerEl,
-      refs: { convSelect, statusTag, refreshBtn },
+      refs: { convSelect, statusTag, refreshBtn, zoomOutBtn, zoomResetBtn, zoomInBtn, zoomGroupEl },
     };
   },
 });

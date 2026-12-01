@@ -1,6 +1,7 @@
 // Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview View 4: Modular preferences ("General" / "Structure" / "Other").
+ * @fileoverview View 4: Streamlined 2-level Preferences ("General" / "Layout" / "Data" / "Advanced").
+ * Eliminates the legacy 3rd-level structure sub-navigation bar for crisp 2-level ergonomics.
  */
 
 import { defineComponent } from '../core/component.js';
@@ -10,31 +11,41 @@ import { telemetryStore } from '../store/telemetryStore.js';
 import { getVisibleMonitorView, uiStore } from '../store/uiStore.js';
 import { CustomScrollbar } from '../components/ui/CustomScrollbar.js';
 import { SegmentedControl } from '../components/ui/SegmentedControl.js';
+import { SettingsDataTab } from './settings/SettingsDataTab.js';
 import { SettingsGeneralTab } from './settings/SettingsGeneralTab.js';
 import { SettingsOtherTab } from './settings/SettingsOtherTab.js';
 import { SettingsStructureTab } from './settings/SettingsStructureTab.js';
 
 export const SHOW_ACCOUNT_TAB = false;
 
+function normalizeSettingsTab(raw) {
+  const k = String(raw || '').trim();
+  if (k === 'layout' || k === 'structure') return 'layout';
+  if (k === 'data') return 'data';
+  if (k === 'advanced' || k === 'other') return 'advanced';
+  return 'general';
+}
+
 function getSettingsSubTabOptions() {
   return [
     { value: 'general', label: t('settings.subTab.general') },
-    { value: 'structure', label: t('settings.subTab.structure') },
-    { value: 'other', label: t('settings.subTab.other') },
+    { value: 'layout', label: t('settings.subTab.layout') },
+    { value: 'data', label: t('settings.subTab.data') },
+    { value: 'advanced', label: t('settings.subTab.advanced') },
   ];
 }
 
 export const SettingsView = defineComponent({
   name: 'SettingsView',
   setup({ onCleanup }) {
-    const initialSubTab = uiStore.getState().settingsSubTab || 'general';
+    const initialSubTab = normalizeSettingsTab(uiStore.getState().settingsSubTab);
 
     const subNavSwitch = SegmentedControl({
       ariaLabel: t('settings.subTab.aria'),
       modelValue: initialSubTab,
       options: getSettingsSubTabOptions(),
       onUpdateModelValue: (nextSubTab) => {
-        uiStore.setState({ settingsSubTab: nextSubTab }, { sync: true });
+        uiStore.setState({ settingsSubTab: normalizeSettingsTab(nextSubTab) }, { sync: true });
       },
     });
 
@@ -48,22 +59,26 @@ export const SettingsView = defineComponent({
     };
 
     const generalTab = SettingsGeneralTab({ onLayoutChange: refreshScroll });
-    const structureTab = SettingsStructureTab({ onLayoutChange: refreshScroll });
-    const otherTab = SettingsOtherTab({ onLayoutChange: refreshScroll });
+    const layoutTab = SettingsStructureTab({ onLayoutChange: refreshScroll });
+    const dataTab = SettingsDataTab({ onLayoutChange: refreshScroll });
+    const advancedTab = SettingsOtherTab({ onLayoutChange: refreshScroll });
 
     function applyActiveSubTab(subTab) {
-      const target = subTab === 'structure' || subTab === 'other' ? subTab : 'general';
+      const target = normalizeSettingsTab(subTab);
       subNavSwitch.setValue(target);
       patchAttr(generalTab.el, 'hidden', target !== 'general');
-      patchAttr(structureTab.el, 'hidden', target !== 'structure');
-      if (structureTab.refs?.thirdNavBar) {
-        patchAttr(structureTab.refs.thirdNavBar, 'hidden', target !== 'structure');
-      }
-      patchAttr(otherTab.el, 'hidden', target !== 'other');
+      patchAttr(layoutTab.el, 'hidden', target !== 'layout');
+      patchAttr(dataTab.el, 'hidden', target !== 'data');
+      patchAttr(advancedTab.el, 'hidden', target !== 'advanced');
       refreshScroll();
     }
 
-    const contentContainer = h('div', {}, [generalTab.el, structureTab.el, otherTab.el]);
+    const contentContainer = h('div', {}, [
+      generalTab.el,
+      layoutTab.el,
+      dataTab.el,
+      advancedTab.el,
+    ]);
     viewScrollbar = CustomScrollbar({
       contentEl: contentContainer,
       className: 'view-pane',
@@ -73,33 +88,25 @@ export const SettingsView = defineComponent({
 
     const rootEl = h('div', { className: 'settings-view-root' }, [
       subNavBar,
-      ...(structureTab.refs?.thirdNavBar ? [structureTab.refs.thirdNavBar] : []),
       viewScrollbar.el,
     ]);
 
     function syncActiveTab() {
       const ui = uiStore.getState();
-      const { settingsSubTab } = ui;
       if (getVisibleMonitorView(ui) !== 'settings') return;
+      const target = normalizeSettingsTab(ui.settingsSubTab);
       const telemetry = telemetryStore.getState().telemetry;
       const settings = telemetry?.settings;
-      if (settingsSubTab === 'structure') {
+      if (target === 'layout') {
+        if (settings) layoutTab.refs.renderSettings(settings);
+      } else if (target === 'data') {
+        if (settings) dataTab.refs.renderSettings(settings);
+      } else if (target === 'advanced') {
         if (settings) {
-          structureTab.refs.renderSettings(
-            settings,
-            telemetry?.cliStatusLine,
-            telemetry?.quotas
-          );
-        }
-      } else if (settingsSubTab === 'other') {
-        if (settings) {
-          otherTab.refs.renderSettings(settings, telemetry?.localOverlay);
+          advancedTab.refs.renderSettings(settings, telemetry?.localOverlay, telemetry?.cloudStatus);
         }
       } else {
-        if (settings) {
-          generalTab.refs.renderSettings(settings);
-        }
-        if (telemetry?.cloudStatus) generalTab.refs.renderCloudStatus(telemetry.cloudStatus);
+        if (settings) generalTab.refs.renderSettings(settings);
       }
       refreshScroll();
     }
@@ -107,10 +114,8 @@ export const SettingsView = defineComponent({
     const unsubTelemetry = telemetryStore.subscribe(
       (st) => ({
         settings: st.telemetry?.settings,
-        cliStatusLine: st.telemetry?.cliStatusLine,
         cloudStatus: st.telemetry?.cloudStatus,
         localOverlay: st.telemetry?.localOverlay,
-        quotas: st.telemetry?.quotas,
       }),
       syncActiveTab
     );
@@ -130,12 +135,13 @@ export const SettingsView = defineComponent({
       (st) => st.locale,
       () => {
         subNavSwitch.setProps({
-          modelValue: uiStore.getState().settingsSubTab || 'general',
+          modelValue: normalizeSettingsTab(uiStore.getState().settingsSubTab),
           options: getSettingsSubTabOptions(),
         });
         generalTab.refs.refreshLabels();
-        structureTab.refs.refreshLabels();
-        otherTab.refs.refreshLabels();
+        layoutTab.refs.refreshLabels();
+        dataTab.refs.refreshLabels();
+        advancedTab.refs.refreshLabels();
         refreshScroll();
       }
     );
@@ -146,8 +152,9 @@ export const SettingsView = defineComponent({
       unsubI18n();
       subNavSwitch.destroy();
       generalTab.destroy();
-      structureTab.destroy();
-      otherTab.destroy();
+      layoutTab.destroy();
+      dataTab.destroy();
+      advancedTab.destroy();
       viewScrollbar.destroy();
     });
 
@@ -156,11 +163,14 @@ export const SettingsView = defineComponent({
       refs: {
         subNavSwitch,
         generalTab,
-        structureTab,
-        otherTab,
+        layoutTab,
+        structureTab: layoutTab,
+        dataTab,
+        advancedTab,
+        otherTab: advancedTab,
         viewScrollbar,
-        stepModelSelect: otherTab.refs.stepModelSelect,
-        orchestratorIdSelect: otherTab.refs.orchestratorIdSelect,
+        stepModelSelect: advancedTab.refs.stepModelSelect,
+        orchestratorIdSelect: advancedTab.refs.orchestratorIdSelect,
       },
     };
   },

@@ -6,9 +6,8 @@
  */
 
 import { defineComponent } from '../../core/component.js';
-import { h, patchAttr, patchClasses, patchStyleVar, patchText } from '../../core/domPatch.js';
+import { h, patchAttr, patchText } from '../../core/domPatch.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
-import { createSvgIcon } from '../../icons/SvgIcon.js';
 import { getOverviewMetricOptions } from '../../registries/metricRegistry.js';
 import { getStepColumnOptions } from '../../registries/stepColumnRegistry.js';
 import {
@@ -36,16 +35,6 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl.js';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch.js';
 import { StepTableWidget } from '../../components/widgets/StepTableWidget.js';
 
-const STRUCTURE_THIRD_TABS = Object.freeze([
-  { key: 'overview', icon: 'pulse', labelKey: 'settings.str.tabOverview' },
-  { key: 'steps', icon: 'table', labelKey: 'settings.str.tabSteps' },
-]);
-
-function normalizeStructureTabKey(raw) {
-  const k = String(raw || '').trim();
-  return k === 'steps' ? 'steps' : 'overview';
-}
-
 function getContextAgentModeOptions() {
   return [
     { value: 'main', label: t('settings.str.contextAgentMain') },
@@ -64,7 +53,6 @@ function isSameList(a, b) {
 export const SettingsStructureTab = defineComponent({
   name: 'SettingsStructureTab',
   setup({ props, onCleanup }) {
-    let activeThirdTab = normalizeStructureTabKey(uiStore.getState().settingsStructureTab);
     let draftContextAgentMode = DEFAULT_CLIENT_CONTEXT_AGENT_MODE;
     let draftOverviewModules = [...DEFAULT_CLIENT_OVERVIEW_MODULES];
     let draftOverviewMetrics = [...DEFAULT_CLIENT_OVERVIEW_METRICS];
@@ -77,9 +65,12 @@ export const SettingsStructureTab = defineComponent({
     let draftStepColumns = [...DEFAULT_CLIENT_STEP_COLUMNS];
     let latestSettings = null;
 
-    function isStructureVisible() {
+    function isLayoutVisible() {
       const st = uiStore.getState();
-      return getVisibleMonitorView(st) === 'settings' && st.settingsSubTab === 'structure';
+      return (
+        getVisibleMonitorView(st) === 'settings' &&
+        (st.settingsSubTab === 'layout' || st.settingsSubTab === 'structure')
+      );
     }
 
     function buildDraftTelemetry() {
@@ -109,79 +100,13 @@ export const SettingsStructureTab = defineComponent({
       }
     }
 
-    const thirdNavBtnMap = new Map();
-    const thirdNavBtns = STRUCTURE_THIRD_TABS.map((item) => {
-      const labelEl = h('span', {
-        className: 'structure-thirdnav-label',
-        text: t(item.labelKey),
-      });
-      const btn = h(
-        'button',
-        {
-          type: 'button',
-          className: `structure-thirdnav-btn${item.key === activeThirdTab ? ' is-active' : ''}`,
-          role: 'tab',
-          'aria-selected': item.key === activeThirdTab ? 'true' : 'false',
-          'data-structure-tab': item.key,
-          onClick: () => {
-            applyActiveThirdTab(item.key);
-            if (uiStore.getState().settingsStructureTab !== item.key) {
-              uiStore.setState({ settingsStructureTab: item.key });
-            }
-          },
-          onKeydown: (e) => {
-            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-              e.preventDefault();
-              const curIdx = Math.max(
-                0,
-                STRUCTURE_THIRD_TABS.findIndex((it) => it.key === item.key)
-              );
-              const delta = e.key === 'ArrowRight' ? 1 : -1;
-              const nextIdx =
-                (curIdx + delta + STRUCTURE_THIRD_TABS.length) % STRUCTURE_THIRD_TABS.length;
-              const nextItem = STRUCTURE_THIRD_TABS[nextIdx];
-              if (nextItem) {
-                applyActiveThirdTab(nextItem.key);
-                if (uiStore.getState().settingsStructureTab !== nextItem.key) {
-                  uiStore.setState({ settingsStructureTab: nextItem.key });
-                }
-                thirdNavBtnMap.get(nextItem.key)?.btn?.focus?.();
-              }
-            }
-          },
-        },
-        [createSvgIcon(item.icon, { size: 12 }), labelEl]
-      );
-      thirdNavBtnMap.set(item.key, { btn, labelEl, labelKey: item.labelKey });
-      return btn;
-    });
-
-    const thirdNavGlider = h('div', { className: 'thirdnav-glider', 'aria-hidden': 'true' });
-    const thirdNavBar = h(
-      'div',
-      {
-        className: 'settings-thirdnav-bar',
-        role: 'tablist',
-        'aria-label': t('settings.str.thirdTabAria'),
-      },
-      [thirdNavGlider, ...thirdNavBtns]
-    );
-    patchStyleVar(
-      thirdNavBar,
-      '--active-third-index',
-      Math.max(
-        0,
-        STRUCTURE_THIRD_TABS.findIndex((it) => it.key === activeThirdTab)
-      )
-    );
-
-    // --- Pane 1: Overview Layout (`overview`) ---
+    // --- Section 1: Overview Layout ---
     const overviewPreviewContainerEl = h('div', { className: 'overview-modules-host is-preview' });
     const overviewPreviewHost = createDynamicWidgetHost({
       containerEl: overviewPreviewContainerEl,
       mode: 'overview',
       preview: true,
-      isVisibleFn: () => isStructureVisible() && activeThirdTab === 'overview',
+      isVisibleFn: () => isLayoutVisible(),
       initialModuleKeys: [],
     });
     const overviewPreviewCanvas = h('div', { className: 'structure-preview-canvas' }, [
@@ -307,7 +232,7 @@ export const SettingsStructureTab = defineComponent({
     });
 
     function refreshOverviewPreview() {
-      if (!isStructureVisible() || activeThirdTab !== 'overview') return;
+      if (!isLayoutVisible()) return;
       overviewPreviewHost.update({
         moduleKeys: draftOverviewModules,
         data: buildDraftTelemetry(),
@@ -569,7 +494,7 @@ export const SettingsStructureTab = defineComponent({
     });
 
     function refreshStepsPreview() {
-      if (!isStructureVisible() || activeThirdTab !== 'steps') return;
+      if (!isLayoutVisible()) return;
       const mockData = buildDraftTelemetry();
       const mockSteps = mockData.activeConversation?.recentSteps || [];
       const previewCols =
@@ -636,41 +561,19 @@ export const SettingsStructureTab = defineComponent({
     }
 
     function syncPreviewTickers() {
-      const visible = isStructureVisible();
-      if (visible && activeThirdTab === 'overview') {
+      const visible = isLayoutVisible();
+      if (visible) {
         overviewPreviewHost.resumeTickers();
       } else {
         overviewPreviewHost.pauseTickers();
-      }
-      if (!visible || activeThirdTab !== 'steps') {
         stepTablePreview.refs.hideTurnTip();
       }
     }
 
     function refreshActivePreview() {
-      if (!isStructureVisible()) return;
-      if (activeThirdTab === 'overview') refreshOverviewPreview();
-      else if (activeThirdTab === 'steps') refreshStepsPreview();
-    }
-
-    function applyActiveThirdTab(nextRawTab) {
-      const nextTab = normalizeStructureTabKey(nextRawTab);
-      activeThirdTab = nextTab;
-      const activeIdx = Math.max(
-        0,
-        STRUCTURE_THIRD_TABS.findIndex((it) => it.key === nextTab)
-      );
-      patchStyleVar(thirdNavBar, '--active-third-index', activeIdx);
-      for (const [key, entry] of thirdNavBtnMap.entries()) {
-        const isActive = key === nextTab;
-        patchClasses(entry.btn, { 'is-active': isActive });
-        patchAttr(entry.btn, 'aria-selected', isActive ? 'true' : 'false');
-      }
-      patchAttr(overviewSection.el, 'hidden', nextTab !== 'overview');
-      patchAttr(stepsSection.el, 'hidden', nextTab !== 'steps');
-      refreshActivePreview();
-      syncPreviewTickers();
-      props.onLayoutChange?.();
+      if (!isLayoutVisible()) return;
+      refreshOverviewPreview();
+      refreshStepsPreview();
     }
 
     const rootEl = h('div', { className: 'settings-tab-stack' }, [
@@ -699,11 +602,6 @@ export const SettingsStructureTab = defineComponent({
     }
 
     function refreshLabels() {
-      patchAttr(thirdNavBar, 'aria-label', t('settings.str.thirdTabAria'));
-      for (const entry of thirdNavBtnMap.values()) {
-        patchText(entry.labelEl, t(entry.labelKey));
-      }
-
       patchText(contextAgentModeLabelEl, t('settings.str.contextAgentModeLabel'));
       overviewSection.refs.setTitle(t('settings.str.overviewSection'));
       overviewSection.refs.setResetLabel(t('settings.resetBtn'));
@@ -728,32 +626,28 @@ export const SettingsStructureTab = defineComponent({
       syncStepsSectionMeta();
     }
 
-    let wasStructureVisible = isStructureVisible();
+    let wasLayoutVisible = isLayoutVisible();
     const unsubUi = uiStore.subscribe(
       (st) => ({
         activeView: getVisibleMonitorView(st),
         settingsSubTab: st.settingsSubTab,
-        settingsStructureTab: st.settingsStructureTab,
       }),
       (slice) => {
         const nowVisible =
-          slice.activeView === 'settings' && slice.settingsSubTab === 'structure';
-        const enteredStructure = nowVisible && !wasStructureVisible;
-        wasStructureVisible = nowVisible;
-        if (normalizeStructureTabKey(slice.settingsStructureTab) !== activeThirdTab) {
-          applyActiveThirdTab(slice.settingsStructureTab);
-        } else {
-          if (enteredStructure) {
-            refreshActivePreview();
-          }
-          syncPreviewTickers();
+          slice.activeView === 'settings' &&
+          (slice.settingsSubTab === 'layout' || slice.settingsSubTab === 'structure');
+        const enteredLayout = nowVisible && !wasLayoutVisible;
+        wasLayoutVisible = nowVisible;
+        if (enteredLayout) {
+          refreshActivePreview();
         }
+        syncPreviewTickers();
       }
     );
 
     syncOverviewSectionMeta();
     syncStepsSectionMeta();
-    applyActiveThirdTab(activeThirdTab);
+    syncPreviewTickers();
 
     onCleanup(() => {
       unsubUi();
@@ -774,7 +668,6 @@ export const SettingsStructureTab = defineComponent({
     return {
       el: rootEl,
       refs: {
-        thirdNavBar,
         overviewPreviewHost,
         stepTablePreview,
         contextAgentModeToggle,
@@ -791,7 +684,6 @@ export const SettingsStructureTab = defineComponent({
         renderSettings,
         refreshLabels,
         refreshActivePreview,
-        setActiveThirdTab: applyActiveThirdTab,
       },
     };
   },

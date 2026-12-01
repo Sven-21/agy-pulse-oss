@@ -1,3 +1,4 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 当前会话步骤级线性走势图与模型趋势拟合图组件 (SessionStepCharts).
  *
@@ -361,7 +362,21 @@ export function createSessionLineChart() {
       cachedPlotSvgRect = null;
       return;
     }
-    const relX = ((e.clientX - rect.left) / rect.width) * viewW;
+    let relX = ((e.clientX - rect.left) / rect.width) * viewW;
+    if (typeof svg.getScreenCTM === 'function' && typeof svg.createSVGPoint === 'function') {
+      try {
+        const ctm = svg.getScreenCTM();
+        if (ctm && typeof ctm.inverse === 'function') {
+          const pt = svg.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const localPt = pt.matrixTransform(ctm.inverse());
+          if (Number.isFinite(localPt?.x)) relX = localPt.x;
+        }
+      } catch {
+        // Fallback to cachedPlotSvgRect ratio
+      }
+    }
     const { leftX, spanX } = resolvePlotBounds(viewW);
     const ratio = (relX - leftX) / Math.max(1, spanX);
     const idx = Math.max(

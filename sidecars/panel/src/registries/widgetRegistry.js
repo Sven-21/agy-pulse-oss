@@ -10,9 +10,10 @@ import {
   mapOverviewModuleKey,
 } from '../../shared/settings-normalization.mjs';
 import { ContextWindowWidget } from '../components/widgets/ContextWindowWidget.js';
-import { LiveActivityWidget } from '../components/widgets/LiveActivityWidget.js';
 import { MetricMatrixWidget } from '../components/widgets/MetricMatrixWidget.js';
-import { QuotaPoolsWidget } from '../components/widgets/QuotaPoolsWidget.js';
+import { BudgetWidget } from '../features/budget/BudgetWidget.js';
+import { LiveWorkersWidget } from '../features/workers/LiveWorkersWidget.js';
+import { LocalFeedWidget } from '../features/feed/LocalFeedWidget.js';
 import { t } from '../i18n/index.js';
 
 export const OVERVIEW_WIDGET_KEYS = OVERVIEW_MODULE_KEYS.filter((k) => k !== 'local_feed');
@@ -22,7 +23,7 @@ export const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
     key: 'budget',
     labelKey: 'module.quotas',
     create: ({ mode }) =>
-      QuotaPoolsWidget({
+      BudgetWidget({
         compactHover: mode === 'hover',
       }),
   },
@@ -48,12 +49,17 @@ export const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
     key: 'live',
     labelKey: 'module.live_tasks',
     create: ({ mode, isVisibleFn, preview, getCtxAgentId }) =>
-      LiveActivityWidget({
+      LiveWorkersWidget({
         interactive: mode !== 'hover',
         isVisibleFn,
         preview,
         getCtxAgentId,
       }),
+  },
+  local_feed: {
+    key: 'local_feed',
+    labelKey: 'module.local_feed',
+    create: () => LocalFeedWidget({}),
   },
 });
 

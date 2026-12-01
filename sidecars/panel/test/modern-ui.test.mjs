@@ -333,18 +333,12 @@ test('SegmentedControl variable-width glider snaps cleanly on reveal and glides 
   assert.equal(glider.style.getPropertyValue('--glider-x'), '3px');
   assert.equal(glider.style.getPropertyValue('--glider-w'), '114px');
 
-  // 5. SettingsStructureTab .settings-thirdnav-bar slides .thirdnav-glider via --active-third-index
-  uiStore.setState({ settingsStructureTab: 'overview' }, { sync: true });
+  // 5. Flattened 2-level SettingsStructureTab renders both Overview and Steps sections without 3rd-level nav bar
+  uiStore.setState({ settingsSubTab: 'layout' }, { sync: true });
   structureTab = SettingsStructureTab({});
-  const thirdNavBar = structureTab.refs.thirdNavBar;
-  const thirdGlider = thirdNavBar.querySelector('.thirdnav-glider');
-  const thirdBtns = thirdNavBar.querySelectorAll('.structure-thirdnav-btn');
-  assert.ok(thirdGlider, 'thirdNavBar contains .thirdnav-glider');
-  assert.equal(thirdNavBar.style.getPropertyValue('--active-third-index'), '0');
-
-  thirdBtns[1].dispatchEvent({ type: 'click' });
-  uiStore.flushSync?.();
-  assert.equal(thirdNavBar.style.getPropertyValue('--active-third-index'), '1');
+  assert.equal(structureTab.el.querySelector('.settings-thirdnav-bar'), null);
+  assert.ok(structureTab.refs.overviewSection?.el, 'overviewSection rendered on Layout tab');
+  assert.ok(structureTab.refs.stepsSection?.el, 'stepsSection rendered on Layout tab');
 
   // 6. LiveActivityWidget wraps .live-sub-list inside CustomScrollbar (.live-sub-scroll-host) with zero native scrollbars
   const liveWidget = LiveActivityWidget({ defaultExpandRunningSubs: true });

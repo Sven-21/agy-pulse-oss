@@ -1,20 +1,32 @@
 // Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Preferences Tab 1: `SettingsGeneralTab.js` ("常规").
- * Manages UI Language (`zh-CN` / `en-US` / `auto`), Theme Accent (`host` + 6 swatches),
- * Panel Font Scale (`sm` / `md` / `lg` / `xl`), and read-only local catalog/version info.
+ * @fileoverview Preferences Tab 1: `SettingsGeneralTab.js` ("General" / "常规").
+ * Manages UI Language, Theme Accent, 7-step Panel Zoom (`panelZoom`),
+ * Density (`comfortable` | `compact`), and Quota Thresholds (`warnPct`, `dangerPct`).
  */
 
 import { defineComponent } from '../../core/component.js';
 import {
-  normalizeClientFontScale,
+  applyAppearanceToRoot,
   normalizeClientThemeAccent,
 } from '../../core/appearance.js';
 import { h, patchText } from '../../core/domPatch.js';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
 import { normalizeI18nLanguage, setI18nLanguage, t } from '../../i18n/index.js';
-import { saveSettingsPatch } from '../../store/telemetryStore.js';
+import {
+  DEFAULT_QUOTA_THRESHOLDS,
+  normalizeQuotaThresholds,
+} from '../../../shared/quota-thresholds.mjs';
+import {
+  PANEL_ZOOM_STEPS,
+  normalizeDensity,
+  normalizePanelZoom,
+} from '../../../shared/settings-normalization.mjs';
+import {
+  saveSettingsPatch,
+} from '../../store/telemetryStore.js';
 import { ThemeColorPicker } from '../../components/settings/ThemeColorPicker.js';
+import { CustomNumberInput } from '../../components/ui/CustomNumberInput.js';
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js';
 
 function getLanguageOptions() {
@@ -25,13 +37,18 @@ function getLanguageOptions() {
   ];
 }
 
-function getFontScaleOptions() {
+function getDensityOptions() {
   return [
-    { value: 'sm', label: t('settings.gen.fontSm') },
-    { value: 'md', label: t('settings.gen.fontMd') },
-    { value: 'lg', label: t('settings.gen.fontLg') },
-    { value: 'xl', label: t('settings.gen.fontXl') },
+    { value: 'comfortable', label: t('settings.gen.densityComfortable') },
+    { value: 'compact', label: t('settings.gen.densityCompact') },
   ];
+}
+
+function getZoomOptions() {
+  return PANEL_ZOOM_STEPS.map((z) => ({
+    value: String(z),
+    label: `${Math.round(z * 100)}%`,
+  }));
 }
 
 export const SettingsGeneralTab = defineComponent({
@@ -39,9 +56,10 @@ export const SettingsGeneralTab = defineComponent({
   setup({ props, onCleanup }) {
     let draftLanguage = 'auto';
     let draftThemeAccent = 'host';
-    let draftFontScale = 'md';
+    let draftPanelZoom = 1.0;
+    let draftDensity = 'comfortable';
+    let draftThresholds = { ...DEFAULT_QUOTA_THRESHOLDS };
     let latestSettings = null;
-    let latestCloudStatus = null;
     let appearanceTimer = null;
     let appearanceSaveSeq = 0;
 
@@ -65,17 +83,28 @@ export const SettingsGeneralTab = defineComponent({
       }
     }
 
+    async function persistGeneralPatch(patch) {
+      const saveToken = ++appearanceSaveSeq;
+      showAppearanceFeedback(t('settings.saving'), 0);
+      try {
+        await saveSettingsPatch(patch);
+        if (saveToken === appearanceSaveSeq) {
+          showAppearanceFeedback(t('settings.saved'), 1500);
+        }
+        props.onLayoutChange?.();
+      } catch {
+        if (latestSettings) renderSettings(latestSettings);
+        if (saveToken === appearanceSaveSeq) {
+          showAppearanceFeedback(t('settings.saveFailed'), 2500);
+        }
+      }
+    }
+
     const appearanceTitleEl = h('span', { text: t('settings.gen.appearanceTitle') });
     const langLabelEl = h('span', { className: 'form-label', text: t('settings.gen.language') });
-    const accentLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.gen.themeAccent'),
-    });
-    const fontLabelEl = h('span', { className: 'form-label', text: t('settings.gen.fontScale') });
-    const fontHintEl = h('span', {
-      className: 'settings-hint-text',
-      text: t('settings.gen.fontHint'),
-    });
+    const accentLabelEl = h('span', { className: 'form-label', text: t('settings.gen.themeAccent') });
+    const zoomLabelEl = h('span', { className: 'form-label', text: t('settings.gen.panelZoom') });
+    const densityLabelEl = h('span', { className: 'form-label', text: t('settings.gen.density') });
 
     const languageSwitch = SegmentedControl({
       ariaLabel: t('settings.gen.language'),
@@ -86,19 +115,7 @@ export const SettingsGeneralTab = defineComponent({
         draftLanguage = nextLang;
         setI18nLanguage(nextLang);
         languageSwitch.setValue(nextLang);
-        const saveToken = ++appearanceSaveSeq;
-        showAppearanceFeedback(t('settings.saving'), 0);
-        try {
-          await saveSettingsPatch({ language: nextLang });
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saved'), 1500);
-          }
-        } catch {
-          if (latestSettings) renderSettings(latestSettings);
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saveFailed'), 2500);
-          }
-        }
+        await persistGeneralPatch({ language: nextLang });
       },
     });
 
@@ -108,44 +125,37 @@ export const SettingsGeneralTab = defineComponent({
         const nextAccent = normalizeClientThemeAccent(val);
         draftThemeAccent = nextAccent;
         themeColorPicker.refs.setValue(nextAccent);
-        const saveToken = ++appearanceSaveSeq;
-        showAppearanceFeedback(t('settings.saving'), 0);
-        try {
-          await saveSettingsPatch({ themeAccent: nextAccent });
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saved'), 1500);
-          }
-        } catch {
-          if (latestSettings) renderSettings(latestSettings);
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saveFailed'), 2500);
-          }
-        }
+        await persistGeneralPatch({ themeAccent: nextAccent });
       },
     });
 
-    const fontScaleSwitch = SegmentedControl({
-      ariaLabel: t('settings.gen.fontScale'),
-      modelValue: draftFontScale,
-      options: getFontScaleOptions(),
+    const panelZoomSwitch = SegmentedControl({
+      ariaLabel: t('settings.gen.panelZoom'),
+      modelValue: String(draftPanelZoom),
+      options: getZoomOptions(),
       onUpdateModelValue: async (val) => {
-        const nextScale = normalizeClientFontScale(val);
-        draftFontScale = nextScale;
-        fontScaleSwitch.setValue(nextScale);
-        const saveToken = ++appearanceSaveSeq;
-        showAppearanceFeedback(t('settings.saving'), 0);
-        try {
-          await saveSettingsPatch({ fontScale: nextScale });
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saved'), 1500);
-          }
-          props.onLayoutChange?.();
-        } catch {
-          if (latestSettings) renderSettings(latestSettings);
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saveFailed'), 2500);
-          }
+        const nextZoom = normalizePanelZoom(Number(val));
+        draftPanelZoom = nextZoom;
+        panelZoomSwitch.setValue(String(nextZoom));
+        if (typeof document !== 'undefined' && document.documentElement) {
+          applyAppearanceToRoot(document.documentElement, { ...(latestSettings || {}), panelZoom: nextZoom });
         }
+        await persistGeneralPatch({ panelZoom: nextZoom });
+      },
+    });
+
+    const densitySwitch = SegmentedControl({
+      ariaLabel: t('settings.gen.density'),
+      modelValue: draftDensity,
+      options: getDensityOptions(),
+      onUpdateModelValue: async (val) => {
+        const nextDensity = normalizeDensity(val);
+        draftDensity = nextDensity;
+        densitySwitch.setValue(nextDensity);
+        if (typeof document !== 'undefined' && document.documentElement) {
+          applyAppearanceToRoot(document.documentElement, { ...(latestSettings || {}), density: nextDensity });
+        }
+        await persistGeneralPatch({ density: nextDensity });
       },
     });
 
@@ -159,43 +169,69 @@ export const SettingsGeneralTab = defineComponent({
       ]),
       h('div', { className: 'form-row' }, [langLabelEl, languageSwitch.el]),
       h('div', { className: 'form-row' }, [accentLabelEl, themeColorPicker.el]),
-      h('div', { className: 'form-row' }, [fontLabelEl, fontScaleSwitch.el, fontHintEl]),
+      h('div', { className: 'form-row' }, [zoomLabelEl, panelZoomSwitch.el]),
+      h('div', { className: 'form-row' }, [densityLabelEl, densitySwitch.el]),
     ]);
 
-    const infoTitleEl = h('span', { text: t('settings.gen.updateTitle') });
-    const pricingCellLabelEl = h('span', {
-      className: 'cell-label',
-      text: t('settings.gen.pricingLabel'),
-    });
-    const versionCellLabelEl = h('span', {
-      className: 'cell-label',
-      text: t('settings.gen.versionLabel'),
-    });
-    const pricingCountVal = h('strong', { className: 'cell-value', text: '—' });
-    const pricingSyncSub = h('span', { className: 'cell-sub', text: t('settings.gen.srcLocal') });
-    const versionVal = h('strong', { className: 'cell-value', text: 'v0.2.0' });
-    const versionSub = h('span', { className: 'cell-sub', text: 'AGY Pulse · Local-only (GPL-3.0)' });
+    // --- Card 2: Quota Thresholds ---
+    const thresholdsTitleEl = h('span', { text: t('settings.gen.thresholdsTitle') });
+    const warnLabelEl = h('span', { className: 'form-label', text: t('settings.gen.warnPct') });
+    const dangerLabelEl = h('span', { className: 'form-label', text: t('settings.gen.dangerPct') });
 
-    const infoPanel = h('section', { className: 'panel' }, [
+    const warnInput = CustomNumberInput({
+      modelValue: draftThresholds.warnPct,
+      min: 5,
+      max: 80,
+      step: 5,
+      ariaLabel: t('settings.gen.warnPct'),
+      onUpdateModelValue: async (val) => {
+        draftThresholds = normalizeQuotaThresholds({ ...draftThresholds, warnPct: Number(val) });
+        warnInput.setProps({ modelValue: draftThresholds.warnPct });
+        dangerInput.setProps({ modelValue: draftThresholds.dangerPct });
+        await persistGeneralPatch({ quotaThresholds: draftThresholds });
+      },
+    });
+
+    const dangerInput = CustomNumberInput({
+      modelValue: draftThresholds.dangerPct,
+      min: 1,
+      max: 50,
+      step: 5,
+      ariaLabel: t('settings.gen.dangerPct'),
+      onUpdateModelValue: async (val) => {
+        draftThresholds = normalizeQuotaThresholds({ ...draftThresholds, dangerPct: Number(val) });
+        warnInput.setProps({ modelValue: draftThresholds.warnPct });
+        dangerInput.setProps({ modelValue: draftThresholds.dangerPct });
+        await persistGeneralPatch({ quotaThresholds: draftThresholds });
+      },
+    });
+
+    const thresholdsPanel = h('section', { className: 'panel' }, [
       h('div', { className: 'panel-header' }, [
         h('span', { className: 'panel-title' }, [
           createSvgIcon('bolt', { size: 13 }),
-          infoTitleEl,
+          thresholdsTitleEl,
         ]),
       ]),
-      h('div', { className: 'dual-grid' }, [
-        h('div', { className: 'matrix-cell' }, [
-          pricingCellLabelEl,
-          pricingCountVal,
-          pricingSyncSub,
+      h('div', { className: 'settings-inline-row' }, [
+        warnLabelEl,
+        h('span', { className: 'settings-number-wrap' }, [
+          warnInput.el,
+          h('span', { className: 'settings-number-unit', text: '%' }),
         ]),
-        h('div', { className: 'matrix-cell' }, [versionCellLabelEl, versionVal, versionSub]),
+      ]),
+      h('div', { className: 'settings-inline-row' }, [
+        dangerLabelEl,
+        h('span', { className: 'settings-number-wrap' }, [
+          dangerInput.el,
+          h('span', { className: 'settings-number-unit', text: '%' }),
+        ]),
       ]),
     ]);
 
     const rootEl = h('div', { className: 'settings-tab-stack' }, [
       appearancePanel,
-      infoPanel,
+      thresholdsPanel,
     ]);
 
     function renderSettings(settings) {
@@ -203,60 +239,40 @@ export const SettingsGeneralTab = defineComponent({
       latestSettings = settings;
       draftLanguage = normalizeI18nLanguage(settings.language);
       draftThemeAccent = normalizeClientThemeAccent(settings.themeAccent);
-      draftFontScale = normalizeClientFontScale(settings.fontScale);
+      draftPanelZoom = normalizePanelZoom(settings.panelZoom);
+      draftDensity = normalizeDensity(settings.density);
+      draftThresholds = normalizeQuotaThresholds(settings.quotaThresholds);
 
-      languageSwitch.setProps({
-        modelValue: draftLanguage,
-        options: getLanguageOptions(),
-      });
+      languageSwitch.setProps({ modelValue: draftLanguage, options: getLanguageOptions() });
       themeColorPicker.refs.setValue(draftThemeAccent);
-      fontScaleSwitch.setProps({
-        modelValue: draftFontScale,
-        options: getFontScaleOptions(),
-      });
-    }
-
-    function renderCloudStatus(cs) {
-      if (!cs) return;
-      latestCloudStatus = cs;
-      patchText(pricingCountVal, t('settings.gen.modelCount', { count: cs.modelCount || 0 }));
-      const dateStr = cs.catalogUpdatedAt ? String(cs.catalogUpdatedAt).slice(0, 10) : '';
-      patchText(
-        pricingSyncSub,
-        dateStr ? `${t('settings.gen.srcLocal')} · ${dateStr}` : t('settings.gen.srcLocal')
-      );
-      const curVer = cs.currentPluginVersion || '0.2.0';
-      patchText(versionVal, `v${curVer}`);
+      panelZoomSwitch.setProps({ modelValue: String(draftPanelZoom), options: getZoomOptions() });
+      densitySwitch.setProps({ modelValue: draftDensity, options: getDensityOptions() });
+      warnInput.setProps({ modelValue: draftThresholds.warnPct });
+      dangerInput.setProps({ modelValue: draftThresholds.dangerPct });
     }
 
     function refreshLabels() {
       patchText(appearanceTitleEl, t('settings.gen.appearanceTitle'));
       patchText(langLabelEl, t('settings.gen.language'));
       patchText(accentLabelEl, t('settings.gen.themeAccent'));
-      patchText(fontLabelEl, t('settings.gen.fontScale'));
-      patchText(fontHintEl, t('settings.gen.fontHint'));
-      patchText(infoTitleEl, t('settings.gen.updateTitle'));
-      patchText(pricingCellLabelEl, t('settings.gen.pricingLabel'));
-      patchText(versionCellLabelEl, t('settings.gen.versionLabel'));
-      languageSwitch.setProps({
-        modelValue: draftLanguage,
-        options: getLanguageOptions(),
-      });
+      patchText(zoomLabelEl, t('settings.gen.panelZoom'));
+      patchText(densityLabelEl, t('settings.gen.density'));
+      patchText(thresholdsTitleEl, t('settings.gen.thresholdsTitle'));
+      patchText(warnLabelEl, t('settings.gen.warnPct'));
+      patchText(dangerLabelEl, t('settings.gen.dangerPct'));
+      languageSwitch.setProps({ modelValue: draftLanguage, options: getLanguageOptions() });
       themeColorPicker.refs.refreshLabels();
-      fontScaleSwitch.setProps({
-        modelValue: draftFontScale,
-        options: getFontScaleOptions(),
-      });
-      if (latestCloudStatus) {
-        renderCloudStatus(latestCloudStatus);
-      }
+      densitySwitch.setProps({ modelValue: draftDensity, options: getDensityOptions() });
     }
 
     onCleanup(() => {
       if (appearanceTimer) clearTimeout(appearanceTimer);
       languageSwitch.destroy();
       themeColorPicker.destroy();
-      fontScaleSwitch.destroy();
+      panelZoomSwitch.destroy();
+      densitySwitch.destroy();
+      warnInput.destroy();
+      dangerInput.destroy();
     });
 
     return {
@@ -264,9 +280,11 @@ export const SettingsGeneralTab = defineComponent({
       refs: {
         languageSwitch,
         themeColorPicker,
-        fontScaleSwitch,
+        panelZoomSwitch,
+        densitySwitch,
+        warnInput,
+        dangerInput,
         renderSettings,
-        renderCloudStatus,
         refreshLabels,
       },
     };

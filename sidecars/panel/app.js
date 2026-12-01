@@ -1230,9 +1230,10 @@ return { createReactiveStore };
 
 // --- src/i18n/zh-CN.js ---
 const { I18N_MESSAGES_ZH_CN } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Simplified Chinese (zh-CN) dictionary for Antigravity Usage & Speed Monitor.
- * Matches 100% of the existing out-of-the-box UI copy. Zero emoji characters.
+ * @fileoverview Simplified Chinese (zh-CN) dictionary for AGY Pulse.
+ * Zero emoji characters.
  */
 
 const I18N_MESSAGES_ZH_CN = Object.freeze({
@@ -1257,11 +1258,11 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'header.convCompactSwarm': '{swarm}蜂 · {total}步',
   'header.convCompactSwarmAndSubs': '{swarm}蜂{subs}子 · {total}步',
   'header.convMetaSteps': '{count}步',
-  'header.hasUpdate': '有新版本',
-  'header.upgradeToVer': '升级 v{ver}',
-  'header.upgrading': '升级中…',
-  'header.ariaUpdate': '发现新版本，点击升级',
   'header.ariaRefresh': '刷新数据',
+  'header.zoomAria': '面板缩放',
+  'header.zoomOut': '缩小面板',
+  'header.zoomReset': '重置为 100%',
+  'header.zoomIn': '放大面板',
   'header.statusSyncing': '同步中',
   'header.statusSynced': '已刷新',
   'header.statusRetrying': '重试中',
@@ -1314,8 +1315,8 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'fmt.selectedListTitle': '已选 ({count})：{names}',
   'fmt.selectPlaceholder': '请选择',
 
-  // Capsule & Multi-Session Overlay
-  'capsule.ariaMonitor': '用量与速度监控',
+  // Capsule & Multi-Session Labels (retained for CLI statusline & shared formatters)
+  'capsule.ariaMonitor': 'AGY Pulse 监控',
   'capsule.ariaMulti': '多会话实时信息',
   'capsule.multiZero': '0 运行中',
   'capsule.multiRunning': '{count} 运行中',
@@ -1325,15 +1326,6 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'capsule.tpsIdle': '待命',
   'capsule.quotaLeft': '余 {pct}%',
   'capsule.quotaUnknown': '余 --%',
-  'capsule.newVersion': '新版本',
-  'capsule.updating': '更新中…',
-  'capsule.ariaUpdateTitle': '发现新版本，点击立即更新',
-  'capsule.hoverNewVer': '发现新版本 v{ver}',
-  'capsule.hoverNewVerGeneric': '发现新版本可用',
-  'capsule.hoverUpdateHintTopbar': '点击顶栏 v{ver} 即可更新',
-  'capsule.hoverUpdateHintComposer': '点击版本胶囊 v{ver} 即可更新',
-  'capsule.hoverUpdateHintTopbarGeneric': '点击顶栏版本胶囊即可更新',
-  'capsule.hoverUpdateHintComposerGeneric': '点击版本胶囊即可更新',
   'multi.title': '实时运行会话',
   'multi.ariaDialog': '多会话实时信息面板',
   'multi.pinned': '已固定',
@@ -1349,8 +1341,30 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   // Live Overview & Widgets
   'module.metrics': '实时指标',
   'module.context': '上下文窗口',
-  'module.quotas': '可用额度',
-  'module.live_tasks': '实时运行任务',
+  'module.quotas': '额度与预算',
+  'module.live_tasks': '实时工蜂',
+  'module.local_feed': '本地信息源',
+  'overview.catalogLabel': '价格表',
+  'overview.asOfTime': '截至 {time}',
+  'overview.sourceOnline': '在线',
+  'overview.sourceOffline': '离线',
+  'overview.sourcesDetail': '语言服务：{ls} · CLI SQLite：{cli} · 内置价格表：{catalog}',
+  'overview.layoutPreservedNotice': '已保留你原有的概览卡片顺序。你随时可在「设置 -> 布局」中恢复 AGY Pulse 默认布局。',
+  'overview.layoutPreservedDismiss': '知道了',
+  'budget.title': '额度与预算',
+  'budget.tightestLabel': '最紧剩余额度',
+  'budget.window5h': '5h 窗口',
+  'budget.windowWeekly': '周限窗口',
+  'budget.resetsIn': '{time}',
+  'budget.forecastCollecting': '正在采集消耗速率样本…',
+  'budget.detailsShow': '展开明细',
+  'budget.detailsHide': '收起',
+  'liveWorkers.idleLine': '待命中 · 当前无活跃工蜂或子代理',
+  'liveWorkers.stepSpike': '{count} 步',
+  'liveWorkers.stalled': '疑似卡顿',
+  'localFeed.empty': '暂无条目',
+  'localFeed.unavailable': '数据源暂不可用',
+  'localFeed.open': '打开',
 
   // Capsule Slot Metric Options
   'capMetric.context': '上下文占用 (%)',
@@ -1720,134 +1734,24 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'stepCol.cost.th': '费用',
   'stepCol.cost.opt': '单步费用 ($)',
 
-  // Preferences (3-Tab Modular Settings)
+  // Preferences (2-Level 4-Tab Settings)
   'settings.subTab.general': '常规',
-  'settings.subTab.structure': '结构',
-  'settings.subTab.account': '账号',
-  'settings.subTab.other': '其他',
+  'settings.subTab.layout': '布局',
+  'settings.subTab.data': '数据',
+  'settings.subTab.advanced': '高级',
   'settings.subTab.aria': '偏好设置分类切换',
-  'settings.account.current': '当前账号',
-  'settings.account.signedOut': '未登录',
-  'settings.account.unknown': '暂未获取账号状态',
-  'settings.account.email': '账号邮箱',
-  'settings.account.googleLogin': '使用 Google 登录',
-  'settings.account.loginHint': '通过浏览器登录 Google，完成后账号会自动添加到列表。',
-  'settings.account.loginWaiting': '请在浏览器中选择 Google 账号并完成授权，完成后这里会自动更新。',
-  'settings.account.loginFinishing': '授权已收到，正在保存账号…',
-  'settings.account.loginSuccess': '登录成功，账号已添加。',
-  'settings.account.loginCancelled': '已取消本次登录。',
-  'settings.account.loginExpired': '登录已超时，请重新点击「使用 Google 登录」。',
-  'settings.account.loginDenied': 'Google 授权已取消，请重新登录。',
-  'settings.account.loginStartFailed': '未能开始登录，请重试。',
-  'settings.account.loginExchangeFailed': '未能完成登录，请检查网络后重新授权。',
-  'settings.account.openLoginPage': '重新打开 Google 授权页面',
-  'settings.account.cancelLogin': '取消登录',
-  'settings.account.importExisting': '导入已有凭证',
-  'settings.account.credential': 'OAuth 凭证',
-  'settings.account.credentialPlaceholder': '粘贴 1// 刷新令牌或 OAuth JSON…',
-  'settings.account.importHint': '粘贴 Antigravity 的刷新令牌或含 refresh_token 的 OAuth JSON。插件会验证账号邮箱，并在本机加密保存。',
-  'settings.account.save': '导入凭证',
-  'settings.account.capture': '保存当前凭证',
-  'settings.account.reload': '刷新列表',
-  'settings.account.switch': '切换并重启',
-  'settings.account.switchHint': '切换会关闭并重新打开 Antigravity App 和共享登录的 IDE，请先保存工作。',
-  'settings.account.restarting': '正在重启 Antigravity 并应用所选账号…',
-  'settings.account.switchStartFailed': '未能启动切号，请刷新列表后重试。',
-  'settings.account.clientCloseFailed': 'Antigravity 未能完全退出，切换未完成。',
-  'settings.account.clientRestartFailed': '凭证已更新，但自动重新打开失败，请手动打开 Antigravity。',
-  'settings.account.remove': '移除',
-  'settings.account.active': '当前使用',
-  'settings.account.savedBadge': '已备份',
-  'settings.account.written': '凭证已写入',
-  'settings.account.pending': '已写入 {email} 的凭证，等待宿主更新。如果一直未更新，请重开当前 Antigravity。',
-  'settings.account.savedCredentials': '已保存的账号',
-  'settings.account.empty': '暂无已保存的凭证。',
-  'settings.account.loading': '正在读取已保存的凭证…',
-  'settings.account.saved': '凭证已保存。',
-  'settings.account.removed': '已移除保存的凭证。',
-  'settings.account.switched': '已切换账号，正在刷新当前额度。',
-  'settings.account.switching': '正在验证凭证并准备重启…',
-  'settings.account.verifying': '正在验证凭证所属账号…',
-  'settings.account.loadQuota': '查额度',
-  'settings.account.loadingQuota': '查询中…',
-  'settings.account.refreshFreqAria': '非当前账号配额刷新间隔',
-  'settings.account.refresh10m': '10 分钟',
-  'settings.account.refresh30m': '30 分钟',
-  'settings.account.refresh1h': '1 小时',
-  'settings.account.refresh3h': '3 小时',
-  'settings.account.refresh6h': '6 小时',
-  'settings.account.refresh12h': '12 小时',
-  'settings.account.refresh24h': '24 小时',
-  'settings.account.emptyCredentialQuota': '这个账号暂无可显示的额度池。',
-  'settings.account.quota': '额度池剩余',
-  'settings.account.quota5h': '5 小时 {percent}%',
-  'settings.account.quotaWeekly': '每周 {percent}%',
-  'settings.account.noQuota': '暂未获取当前账号的额度池。',
-  'settings.account.quotaStale': '额度刷新失败，显示的是当前账号上次获取的数据。',
-  'settings.account.unsupported': '凭证切换目前支持 Windows 上的 Antigravity 共享登录。',
-  'settings.account.invalidEmail': '请先选择一个已保存的账号。',
-  'settings.account.invalidCredential': '请输入有效的 Antigravity 个人账号 OAuth 凭证。',
-  'settings.account.credentialTooLarge': '凭证超过 Windows 凭据管理器的 2560 字节上限。',
-  'settings.account.notFound': '该凭证已移除，请刷新列表。',
-  'settings.account.noCurrentCredential': '暂时无法读取当前账号的共享凭证。',
-  'settings.account.busy': '另一个窗口正在操作凭证，请稍后重试。',
-  'settings.account.storeFailed': '凭证操作失败，请重试。',
-  'settings.account.rollbackFailed': '凭证写入和回滚均失败。请在 Antigravity 中确认当前账号后再继续。',
-  'settings.account.credentialAccessDenied': 'Windows 拒绝访问凭据管理器。请在当前 Windows 用户会话中打开 Antigravity 后重试。',
-  'settings.account.credentialChanged': '这份凭证已在其他窗口更新，请刷新列表后重试。',
-  'settings.account.credentialRejected': 'Google 未接受此凭证。请检查令牌是否属于 Antigravity 且仍然有效。',
-  'settings.account.identityMismatch': '凭证所属账号跟宿主或保存的账号不一致，请重新导入该凭证。',
-  'settings.account.oauthClientUnavailable': '未能从本机 Antigravity 读取 OAuth 客户端配置。',
-  'settings.account.oauthUnavailable': '暂时无法完成 Google OAuth 验证，请检查网络后重试。',
-  'settings.account.quotaUnavailable': '暂时无法取得此账号的额度，请稍候重试。',
-  'settings.account.switchConfirm': '确认切换',
-  'settings.account.removeConfirm': '确认移除',
-  'settings.account.pwdBtnSet': '二级密码',
-  'settings.account.pwdBtnManage': '密码设置',
-  'settings.account.lockNow': '锁定',
-  'settings.account.lockNowTip': '立即锁定凭证库',
-  'settings.account.unlockBtn': '解锁',
-  'settings.account.unlockPlaceholder': '输入二级密码解锁…',
-  'settings.account.vaultLockedHint': '凭证库已加密锁定，输入二级密码后可切换账号、管理凭证和刷新后台配额。',
-  'settings.account.forgotPwdToggle': '忘记密码？',
-  'settings.account.resetVaultHint': '二级密码采用真实密钥派生加密，遗忘后无法解密旧备份（不影响当前正在使用的账号），可清空凭证库后重新添加。',
-  'settings.account.resetVaultBtn': '清空凭证库',
-  'settings.account.resetVaultConfirm': '确认清空重置',
-  'settings.account.pwdTabChange': '修改密码',
-  'settings.account.pwdTabDisable': '关闭密码',
-  'settings.account.pwdCurrentPlaceholder': '当前二级密码…',
-  'settings.account.pwdNewPlaceholder': '设置二级密码（4~128 位）…',
-  'settings.account.pwdConfirmPlaceholder': '再次确认密码…',
-  'settings.account.pwdEnableSubmit': '启用加密',
-  'settings.account.pwdChangeSubmit': '更新密码',
-  'settings.account.pwdDisableSubmit': '关闭保护',
-  'settings.account.pwdSetHint': '使用二级密码对所有已存刷新令牌追加一层加密，每次启动首次操作时解锁一次；请牢记密码，遗忘后无法找回备份。',
-  'settings.account.pwdManageHint': '验证当前二级密码后可更换新密码，或退回系统默认加密。',
-  'settings.account.pwdEnabledToast': '已启用二级密码加密。',
-  'settings.account.pwdChangedToast': '二级密码已更新。',
-  'settings.account.pwdDisabledToast': '已关闭二级密码保护。',
-  'settings.account.vaultUnlockedToast': '凭证库已解锁。',
-  'settings.account.vaultLockedToast': '凭证库已锁定。',
-  'settings.account.vaultResetToast': '凭证库已清空重置。',
-  'settings.account.vaultLocked': '请先输入二级密码解锁凭证库。',
-  'settings.account.wrongPassword': '二级密码不正确，请核对后重试。',
-  'settings.account.invalidPassword': '密码长度需在 4 到 128 个字符之间且不能全为空格。',
-  'settings.account.passwordMismatch': '两次输入的密码不一致。',
-  'settings.account.passwordRateLimited': '密码连续输错次数过多，请稍候再试。',
-  'settings.account.vaultDecryptFailed': '凭证解密校验失败，请确认密码或重置凭证库。',
-  'settings.account.invalidActionNonce': '安全校验令牌已过期，请重试。',
-  'settings.account.riskNotAccepted': '请先确认并接受非官方能力风险提示。',
-  'settings.account.riskBody': 'Google 官方并未授权在 Antigravity App / IDE 中通过第三方插件导入、保存、切换账号凭证或后台查询多账号配额。擅自启用可能导致 Antigravity 或 GCP 服务被禁用，甚至触发账号封禁；启用该功能即默认由你自行承担全部风险。你最好清楚自己在做什么！',
-  'settings.account.trendTitle': '额度变化',
-  'settings.account.trendWinAria': '配额窗口切换',
-  'settings.account.win5h': '5 小时',
-  'settings.account.winWeekly': '每周',
-  'settings.account.trendEmpty': '当前时间范围内暂无配额记录。',
   'settings.saving': '保存中…',
   'settings.saved': '已保存',
   'settings.saveFailed': '保存失败',
   'settings.resetDone': '已恢复默认',
   'settings.resetBtn': '恢复默认',
+
+  // Quota Trend Card Labels
+  'settings.account.trendTitle': '额度变化',
+  'settings.account.trendWinAria': '配额窗口切换',
+  'settings.account.win5h': '5 小时',
+  'settings.account.winWeekly': '每周',
+  'settings.account.trendEmpty': '当前时间范围内暂无配额记录。',
 
   // Preferences -> General Tab
   'settings.gen.appearanceTitle': '界面与外观',
@@ -1863,160 +1767,28 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'settings.gen.accentViolet': '鸢尾紫',
   'settings.gen.accentCyan': '青碧色',
   'settings.gen.accentRose': '玫瑰红',
-  'settings.gen.fontScale': '字体大小',
-  'settings.gen.fontSm': '小',
-  'settings.gen.fontMd': '标准',
-  'settings.gen.fontLg': '大',
-  'settings.gen.fontXl': '特大',
-  'settings.gen.fontHint': '等比缩放侧边栏与展开面板字号，顶栏及输入框内嵌胶囊保持紧凑定高',
-  'settings.gen.modernUi': '现代化 UI',
-  'settings.gen.modernUiOff': '关闭',
-  'settings.gen.modernUiOn': '开启',
-  'settings.gen.modernUiHint': '去除大部分线框，采用柔和分层底色及更流畅的现代过渡动画',
-  'settings.gen.updateTitle': '版本更新',
-  'settings.gen.updateMode': '更新方式',
-  'settings.gen.updateManual': '仅提示新版本，手动更新',
-  'settings.gen.updateAuto': '自动更新',
-  'settings.gen.updateOff': '关闭更新',
-  'settings.gen.pricingLabel': '价格表',
-  'settings.gen.versionLabel': '当前版本',
-  'settings.gen.modelCount': '{count} 个模型',
-  'settings.gen.srcRemote': '云端同步',
-  'settings.gen.srcLocal': '本地文件',
-  'settings.gen.srcDefault': '内置默认',
-  'settings.gen.syncAt': '更新于 {time}',
-  'settings.gen.pubAt': '发布于 {date}',
-  'settings.gen.defaultPricing': '默认价格',
-  'settings.gen.syncBtn': '更新价格表',
-  'settings.gen.syncingBtn': '更新中…',
-  'settings.gen.syncingMsg': '正在同步价格表…',
-  'settings.gen.syncedMsg': '价格表已更新 ({count} 个模型)',
-  'settings.gen.syncFallbackMsg': '连接超时，使用本地价格表',
-  'settings.gen.checkUpdateBtn': '检查更新',
-  'settings.gen.checkingBtn': '检查中…',
-  'settings.gen.checkingMsg': '正在检查新版本…',
-  'settings.gen.checkFailedMsg': '检查失败：{err}',
-  'settings.gen.upToDateMsg': '当前已是最新版本 (v{ver})',
-  'settings.gen.downloadingMsg': '正在下载更新…',
-  'settings.gen.updatedRestartMsg': '更新完成，正在重启面板…',
-  'settings.gen.updateSkippedMsg': '未执行更新',
-  'settings.gen.updateFailedMsg': '更新失败',
-  'settings.gen.canUpgradeSub': '可升级至 v{ver} ({mode})',
-  'settings.gen.upgradeToBtn': '升级至 v{ver}',
-  'settings.gen.manualUpgradeBtn': '手动升级 v{ver}',
-  'settings.gen.updateOffSub': '已关闭更新提醒 ({mode})',
-  'settings.gen.latestSub': '已是最新 ({mode})',
+  'settings.gen.panelZoom': '面板缩放',
+  'settings.gen.density': '信息密度',
+  'settings.gen.densityComfortable': '舒展',
+  'settings.gen.densityCompact': '紧凑',
+  'settings.gen.thresholdsTitle': '额度预警阈值',
+  'settings.gen.warnPct': '警告阈值（低于 %）',
+  'settings.gen.dangerPct': '告警阈值（低于 %）',
 
-  // Preferences -> General Tab -> Antigravity Host UI Language (decoupled Host I18n)
-  'settings.hostI18n.title': 'Antigravity 界面语言',
-  'settings.hostI18n.langLabel': '目标语言',
-  'settings.hostI18n.langOff': '原始语言（不翻译）',
-  'settings.hostI18n.langHint': '从仓库按需独立下载语言包并在渲染层无损应用，不修改宿主安装包，不影响聊天内容与代码',
-  'settings.hostI18n.optInstalled': '已下载 v{ver}',
-  'settings.hostI18n.optRemote': '仓库拉取 · {size}',
-  'settings.hostI18n.refreshManifestTip': '刷新仓库语言包清单',
-  'settings.hostI18n.refreshingManifestMsg': '正在拉取语言清单…',
-  'settings.hostI18n.manifestSyncedMsg': '已更新清单（{count} 个语言包）',
-  'settings.hostI18n.manifestFailedMsg': '拉取语言清单失败，请检查网络或代理',
-  'settings.hostI18n.depthLabel': '翻译深度',
-  'settings.hostI18n.depthLight': '浅度',
-  'settings.hostI18n.depthDeep': '深度',
-  'settings.hostI18n.depthLightHint': '浅度模式：保留 MCP、Skill、Workspace、Subagent、Swarm、Diff、Terminal 等高频英文术语及模型名称，仅翻译常规界面',
-  'settings.hostI18n.depthDeepHint': '深度模式：将常见工程术语一并译为目标语言（如工作区、子代理、蜂群、终端、沙箱），仅保留模型名与命令',
-  'settings.hostI18n.downloadingMsg': '正在下载 {locale} 语言包…',
-  'settings.hostI18n.downloadedAndAppliedMsg': '语言包已下载校验并生效',
-  'settings.hostI18n.appliedMsg': '已切换并即时生效',
-  'settings.hostI18n.disabledMsg': '已关闭翻译并还原原始界面',
-  'settings.hostI18n.depthSwitchedMsg': '已热切换翻译深度',
-  'settings.hostI18n.packUpdatedMsg': '语言包已更新并重新应用',
-  'settings.hostI18n.cacheRemovedMsg': '已删除本地语言包缓存',
-  'settings.hostI18n.actionFailed': '语言包操作失败，请重试',
-  'settings.hostI18n.entriesCount': '{count} 条词条',
-  'settings.hostI18n.appliedWindows': '已应用 {count} 窗口',
-  'settings.hostI18n.updatePackBtn': '更新至 v{ver}',
-  'settings.hostI18n.redownloadBtn': '检查更新',
-  'settings.hostI18n.removeCacheBtn': '删除缓存',
-  'settings.hostI18n.devToolsTitle': '词条采集与多语言扩展',
-  'settings.hostI18n.devToolsHint': '仅扫描当前打开的 Antigravity 界面控件中未命中的英文短语（自动排除聊天正文与代码），便于补全漏翻词条或制作新语言包',
-  'settings.hostI18n.collectBtn': '采集未翻译 UI 文案',
-  'settings.hostI18n.collectingBtn': '采集中…',
-  'settings.hostI18n.collectedResult': '共采集到 {count} 条待翻译 UI 文案（扫描 {targets} 个窗口）',
-  'settings.hostI18n.collectedEmpty': '当前页面未检测到待翻译的英文 UI 短语',
-  'settings.hostI18n.collectFailed': '采集失败，请确认已开启调试端口并打开主窗口',
-  'settings.hostI18n.copyJsonBtn': '复制 JSON',
-  'settings.hostI18n.exportJsonBtn': '导出 JSON',
-
-  // Preferences -> Structure Tab
-  'settings.str.thirdTabAria': '结构子菜单切换',
-  'settings.str.tabMount': '挂载胶囊',
-  'settings.str.tabHover': '鼠标悬浮窗',
-  'settings.str.tabOverview': '实时监控布局',
-  'settings.str.tabSteps': '调用明细字段',
-  'settings.str.previewMountSidebarHint': '当前为仅侧边栏模式，主窗口不挂载胶囊；切回顶部栏或输入框挂载后将按上方样式呈现',
-  'settings.str.mountSection': '挂载胶囊',
-  'settings.str.mountBadge': '{count}/5 项',
-  'settings.str.mountMode': '面板挂载方式',
-  'settings.str.mountDual': '双栖挂载 (顶部栏 + 侧边栏)',
-  'settings.str.mountComposer': '输入框挂载 (输入框 + 侧边栏)',
-  'settings.str.mountSidebar': '仅侧边栏',
-  'settings.bridge.restartTitle': '已自动补齐启动参数，重启一次即可启用悬浮胶囊',
-  'settings.bridge.ctxRestartTitle': '已自动补齐启动参数，重启一次即可激活上下文覆写',
-  'settings.bridge.restartBody': '已自动为快捷方式、自启项及协议关联写入 --remote-debugging-port=0（后续通过常规快捷方式打开均自动生效）。点击下方按钮即可退出后台进程并立即生效。',
-  'settings.bridge.readOnlyTitle': '公共桌面快捷方式受权限保护，授权重启即可生效',
-  'settings.bridge.ctxReadOnlyTitle': '公共桌面快捷方式受权限保护，授权重启即可激活上下文覆写',
-  'settings.bridge.readOnlyBody': '个人启动项已配好，但公共桌面或开始菜单快捷方式需管理员权限修改。点击下方按钮并在系统弹窗中确认授权，即可一次性修补公共图标并带参重开（后续日常打开均自动生效）。',
-  'settings.bridge.macTitle': '当前会话未开启调试端口，一键重开即可启用挂载',
-  'settings.bridge.ctxMacTitle': '当前会话未开启调试端口，一键重开即可激活上下文覆写',
-  'settings.bridge.noPortTitle': '未检测到本地调试端口，主窗口挂载暂未生效',
-  'settings.bridge.unreachableTitle': '本地调试端口未就绪，主窗口挂载暂未生效',
-  'settings.bridge.ctxTitle': '未连通本地调试通道，上下文窗口覆写暂未注入',
-  'settings.bridge.guideWin': 'Antigravity 2.33.0+ 默认不再开启调试端口。点击「立即重启并启用挂载」即可自动补齐快捷方式参数、退出托盘后台并带参重启生效。',
-  'settings.bridge.guideMac': '受 macOS 应用签名限制，从 Dock 直接冷启动默认不带调试端口参数。点击下方按钮即可一键带参重开恢复（日常仅关窗不完全退出 Cmd+Q 则持续有效）。',
-  'settings.bridge.guideLinux': 'Antigravity 2.33.0+ 默认不再开启调试端口。点击「立即重启并启用挂载」即可自动写入 .desktop 启动器并重启生效。',
-  'settings.bridge.relaunchBtn': '立即重启并启用挂载',
-  'settings.bridge.relaunchAuthBtn': '授权修补并立即重启',
-  'settings.bridge.relaunchingBtn': '正在重启客户端...',
-  'settings.bridge.relaunchFailed': '自动重启失败，请从托盘退出后重试',
-  'settings.bridge.dismissAria': '暂时关闭提示',
-  'settings.bridge.copyFlagBtn': '复制 {cmd}',
-  'settings.bridge.copiedBtn': '已复制启动参数',
-  'settings.str.popoverWidthLabel': '悬浮面板宽度',
-  'settings.str.popoverWidthAuto': '自适应',
-  'settings.str.popoverWidthCustom': '指定宽度',
-  'settings.str.popoverWidthHint': '自适应模式下在调用明细等宽表格视图自动撑宽免水平滚动；指定宽度范围 440~1080 px',
-  'settings.str.multiToggle': '实时运行会话入口',
-  'settings.str.contextAgentModeLabel': '胶囊及悬浮上下文',
+  // Preferences -> Layout Tab
+  'settings.str.contextAgentModeLabel': '默认上下文代理',
   'settings.str.contextAgentMain': '锁定主代理',
   'settings.str.contextAgentAuto': '跟随活跃',
-  'settings.str.cliCapsuleToggle': 'CLI 底部状态胶囊',
-  'settings.str.cliSlotsLabel': 'CLI 槽位顺序 (左 → 右，1~6 项，可拖拽)',
-  'settings.str.addCliSlot': '添加 CLI 槽位 ({count}/{max})',
-  'settings.str.cliCustomCmdHint': '检测到自定义 statusLine 命令，为避免误覆盖默认不会自动改写',
-  'settings.str.cliPausedHint': 'CLI 端当前已暂停或未写入 statusLine 配置',
-  'settings.str.cliFlagsOverrideHint': '检测到 CLI 启动参数包含显式槽位覆盖，命令行参数将优先于此处配置',
-  'settings.str.cliRestoreBtn': '一键接管并恢复',
-  'settings.str.cliEnableBtn': '重新写入并启用',
-  'settings.str.cliClearFlagsBtn': '清除命令行覆盖',
-  'settings.str.cliRestoringBtn': '正在写入...',
-  'settings.str.cliPreviewRunning': '{count} 运行中',
   'settings.str.show': '显示',
   'settings.str.hide': '隐藏',
   'settings.str.on': '开启',
   'settings.str.off': '关闭',
-  'settings.str.capsuleSlotsLabel': '胶囊数值与顺序 (左 → 右，1~5 项，可拖拽)',
-  'settings.str.addCapsuleSlot': '添加槽位 ({count}/{max})',
-  'settings.str.hoverSection': '鼠标悬浮窗',
-  'settings.str.hoverBadgeOff': '已关闭',
-  'settings.str.hoverBadgeCount': '{count} 模块',
-  'settings.str.hoverModulesLabel': '悬浮窗展示模块 (上 → 下，0~4 项，可拖拽)',
-  'settings.str.hoverEmptyHint': '已关闭悬浮速览窗（点击胶囊仍可展开完整面板）',
-  'settings.str.addHoverModule': '添加模块 ({count}/{max})',
   'settings.str.overviewSection': '实时监控布局',
   'settings.str.overviewBadge': '{modCount} 模块 · {metCount} 指标',
   'settings.str.overviewModulesLabel': '监控模块与顺序 (上 → 下，至少 1 项，可拖拽)',
   'settings.str.addOverviewModule': '添加模块 ({count}/{max})',
-  'settings.str.overviewMetricsLabel': '第一行实时指标 (左 → 右，1~4 项，可拖拽)',
-  'settings.str.overviewMetricsInactiveHint': '当前已移出「实时指标」模块，此配置将在悬浮窗启用或重新添加模块时生效',
+  'settings.str.overviewMetricsLabel': '实时指标格子 (左 → 右，1~4 项，可拖拽)',
+  'settings.str.overviewMetricsInactiveHint': '当前已隐藏「实时指标」模块，重新添加后将应用此配置',
   'settings.str.addOverviewMetric': '添加指标 ({count}/{max})',
   'settings.str.stepsSection': '调用明细字段',
   'settings.str.stepsBadge': '{count} 列',
@@ -2040,8 +1812,17 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'settings.mock.turnPromptLatest': '排查并发刷新令牌时的竞态问题，补齐单元测试',
   'settings.mock.turnPromptPrev': '梳理路由守卫与过期会话清理逻辑',
 
-  // Preferences -> Other Tab
-  'settings.oth.modelTitle': '模型标识显示',
+  // Preferences -> Data Tab
+  'settings.data.budgetTitle': '周预算显示',
+  'settings.data.weeklyMode': '周限额模式',
+  'settings.data.weeklyAuto': '官方额度',
+  'settings.data.weeklyCost': '自定义费用',
+  'settings.data.weeklyTokens': '自定义 Token',
+  'settings.data.weeklyCostLimit': '每周费用上限 (USD)',
+  'settings.data.weeklyTokenLimit': '每周 Token 上限 (M)',
+
+  // Preferences -> Data & Advanced Shared Keys
+  'settings.oth.modelTitle': '模型标识与独立服务',
   'settings.oth.modelFormat': '模型名称格式',
   'settings.oth.modelShort': '精简代号 (如 argon-4-high)',
   'settings.oth.modelUpstream': '原始模型 ID (如 gemini-3.8-flash-n)',
@@ -2049,41 +1830,17 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'settings.oth.orchFormat': 'Orchestrator 系列 ID',
   'settings.oth.orchCompact': '精简代号 (如 orchestrator-argon)',
   'settings.oth.orchFull': '原始完整 ID (如 gemini-pro-orchestrator)',
-  'settings.oth.expTitle': '试验性功能',
+  'settings.oth.expTitle': '配额预占（试验性）',
   'settings.oth.expBadge': '试验性',
   'settings.oth.quotaReserveLabel': '配额预占估算',
-  'settings.oth.quotaReserveDesc': '在可用额度中估算 5h / 周限的 0.5% / 1% 租约预占，并用紫色标注占比及进度条段',
+  'settings.oth.quotaReserveDesc': '在额度与预算中估算 5h / 周限的 0.5% / 1% 租约预占，并高亮展示预占区段',
   'settings.oth.quotaReserveLogLabel': '预占观测日志',
   'settings.oth.quotaReserveLogDesc': '将配额跳变及退还观测记录复制到剪贴板，重启后自动保留，便于分析触发阈值',
   'settings.oth.exportReserveLogBtn': '导出预占日志',
   'settings.oth.exportReserveLogCopied': '已复制 {count} 条观测日志到剪贴板',
   'settings.oth.exportReserveLogEmpty': '暂无跳变记录，已复制当前摘要到剪贴板',
   'settings.oth.exportReserveLogFailed': '获取或复制预占日志失败',
-  'settings.oth.baselineTitle': '模型上下文设置',
-  'settings.oth.ctxRiskTitle': '非官方能力风险提示',
-  'settings.oth.ctxRiskBody': 'Google 官方并未授权在 Antigravity App / IDE 中修改模型上下文上限。擅自修改可能导致 Antigravity 或 GCP 服务被禁用，甚至触发账号封禁；启用该功能即默认由你自行承担全部风险。你最好清楚自己在做什么！',
-  'settings.oth.ctxRiskAcceptBtn': '我已知晓风险，继续使用',
-  'settings.oth.ctxModel': '模型',
-  'settings.oth.ctxMainLabel': '主代理',
-  'settings.oth.ctxSwarmLabel': '子代理与蜂群',
-  'settings.oth.ctxSwarmError': '本地同步异常：{error}',
-  'settings.oth.ctxBaselineLabel': '上下文窗口上限',
-  'settings.oth.ctxChooseModel': '选择模型',
-  'settings.oth.ctxDefault': '跟随宿主设置',
-  'settings.oth.ctxExpensive': '{name}（消耗更多配额）',
-  'settings.oth.ctxTokens': '{count} token',
-  'settings.oth.ctxUnavailable': '{name}（当前不可用）',
-  'settings.oth.ctxConfigured': '{name} · 已设置',
-  'settings.oth.ctxConfiguredReported': '{name} · 已设置 / 最近 {reported}',
-  'settings.oth.ctxPendingBridge': '{name} · 待重启生效',
-  'settings.oth.ctxDefaultReported': '默认 · 最近 {name}',
-  'settings.oth.ctxReported': '最近一次请求由宿主报告为 {name}。',
-  'settings.oth.ctxMixed': '各推理档设置不同',
-  'settings.oth.ctxMixedHint': '该模型的推理档保留了不同的旧设置。选择一个上限即可统一。',
-  'settings.oth.ctxBaselineHint': '同一模型的推理档共享上限。插件会在启动后重新应用已保存的设置，用于之后发送的消息。',
-  'settings.oth.ctxNoModels': '宿主暂未返回可用模型。',
-  'settings.oth.ctxNoOptions': '宿主未提供此模型的上下文档位或容量，当前只能跟随宿主设置。',
-  'settings.oth.maintTitle': '缓存与重置',
+  'settings.oth.maintTitle': '缓存与配置备份',
   'settings.oth.cacheLabel': '本地轨迹缓存',
   'settings.oth.cacheDesc': '清空内存与磁盘步骤解析缓存并立即重扫全部会话',
   'settings.oth.rebuildBtn': '重建本地轨迹缓存',
@@ -2091,53 +1848,27 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
   'settings.oth.rebuildDone': '本地轨迹缓存已重建',
   'settings.oth.rebuildFailed': '缓存重建失败',
   'settings.oth.resetLabel': '恢复出厂偏好',
-  'settings.oth.resetDesc': '将常规、结构与其他分页中的所有偏好设置还原为初始默认状态',
+  'settings.oth.resetDesc': '将常规、布局、数据与高级分页中的所有偏好设置还原为初始默认状态',
   'settings.oth.resetAllBtn': '恢复全部默认设置',
   'settings.oth.resetConfirmBtn': '再次点击确认重置',
   'settings.oth.resettingBtn': '重置中…',
   'settings.oth.resetAllDone': '已恢复全部默认设置',
   'settings.oth.backupLabel': '配置备份及恢复',
-  'settings.oth.backupDesc': '导出或导入外观、胶囊、列配置等便携偏好 JSON',
+  'settings.oth.backupDesc': '导出或导入外观、布局、列配置等便携偏好 JSON',
   'settings.oth.exportJsonBtn': '导出 JSON',
   'settings.oth.importJsonBtn': '导入 JSON',
   'settings.oth.exportDone': '配置 JSON 已导出',
   'settings.oth.importDone': '已恢复 {count} 项偏好设置',
   'settings.oth.importInvalid': '导入失败：JSON 无效或未包含可识别的偏好项',
-  'settings.oth.migTitle': '跨端会话迁移',
-  'settings.oth.migDesc': '按需把选定会话迁往另一端，迁移前自动备份摘要库和源库',
-  'settings.oth.migRefreshBtn': '刷新列表',
-  'settings.oth.migSourceLabel': '来源端',
-  'settings.oth.migTargetLabel': '目标端',
-  'settings.oth.migModeLabel': '迁移方式',
-  'settings.oth.migModeMove': '完整迁移（推荐）',
-  'settings.oth.migModeClone': '克隆副本',
-  'settings.oth.migModeMoveHint': '分配目标端独立会话 ID 并完整保留全部历史步序明细，备份后移出源端',
-  'settings.oth.migModeCloneHint': '保留源会话并生成新 ID，新副本仅统计迁入后的新步骤',
-  'settings.oth.migProjectLabel': '绑定目标项目',
-  'settings.oth.migProjectOutside': '独立会话（无所属项目）',
-  'settings.oth.migClientDesktop': '桌面端 App / 新版 IDE',
-  'settings.oth.migClientCli': 'Antigravity CLI',
-  'settings.oth.migClientIdeLegacy': '旧版 IDE (.db)',
-  'settings.oth.migSearchPlaceholder': '按标题或工作区筛选会话…',
-  'settings.oth.migSelectAll': '全选',
-  'settings.oth.migClearSel': '清空',
-  'settings.oth.migSelectedCount': '已选 {selected} / {total}',
-  'settings.oth.migRunningTag': '运行中',
-  'settings.oth.migStepsUnit': '{count} 步',
-  'settings.oth.migEmpty': '当前来源端暂无可迁移会话',
-  'settings.oth.migNoMatch': '没有匹配的会话',
-  'settings.oth.migActionBtn': '迁移选定会话 ({count})',
-  'settings.oth.migRunningBtn': '迁移中…',
-  'settings.oth.migDoneDesktop': '已成功迁移 {count} 条会话到「{project}」，在桌面端按 Ctrl+R 即可在左侧看到',
-  'settings.oth.migDoneCli': '已成功迁移 {count} 条会话到 CLI，可使用下方命令恢复对话',
-  'settings.oth.migPartialWarn': '（另有 {failed} 条跳过或失败）',
-  'settings.oth.migReloadBtn': '刷新窗口',
-  'settings.oth.migCopyCmd': '复制命令',
-  'settings.oth.migCopied': '已复制',
-  'settings.oth.migErrLocked': '源会话文件正被原端占用，请先关闭对应终端/窗口后重试，或切换为「克隆副本」',
-  'settings.oth.migErrExists': '目标端已存在同 ID 会话，无需重复移动（可切换为「克隆副本」）',
-  'settings.oth.migErrRunning': '该会话正在运行中，请待空闲后再迁移',
-  'settings.oth.migFailed': '迁移失败：{reason}',
+
+  // Preferences -> Advanced Tab
+  'settings.adv.standalonePort': '独立 Web 服务端口',
+  'settings.adv.overlayTitle': '本地配置覆盖与 CLI 状态行',
+  'settings.adv.overlayInactive': '未检测到本地配置覆盖 (~/.config/agy-pulse/local/)',
+  'settings.adv.overlayActive': '本地配置覆盖已生效 · {feeds} 个信息源 · {warnings} 条告警',
+  'settings.adv.checkOverlayBtn': '刷新诊断',
+  'settings.adv.cliHintLabel': '只读 CLI 状态行片段',
+  'settings.adv.aboutTitle': '关于与恢复默认',
 
   // Structured Live Activity Actions
   'live.act.run_command': '执行命令',
@@ -2261,8 +1992,9 @@ return { I18N_MESSAGES_ZH_CN };
 
 // --- src/i18n/en-US.js ---
 const { I18N_MESSAGES_EN_US } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview English (en-US) dictionary for Antigravity Usage & Speed Monitor.
+ * @fileoverview English (en-US) dictionary for AGY Pulse.
  * Zero emoji characters.
  */
 
@@ -2288,11 +2020,11 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'header.convCompactSwarm': '{swarm} swm · {total} steps',
   'header.convCompactSwarmAndSubs': '{swarm} swm {subs} sub · {total} steps',
   'header.convMetaSteps': '{count} steps',
-  'header.hasUpdate': 'Update',
-  'header.upgradeToVer': 'Update v{ver}',
-  'header.upgrading': 'Updating…',
-  'header.ariaUpdate': 'New version available, click to update',
   'header.ariaRefresh': 'Refresh telemetry',
+  'header.zoomAria': 'Panel zoom',
+  'header.zoomOut': 'Zoom out',
+  'header.zoomReset': 'Reset zoom to 100%',
+  'header.zoomIn': 'Zoom in',
   'header.statusSyncing': 'Syncing',
   'header.statusSynced': 'Synced',
   'header.statusRetrying': 'Retrying',
@@ -2345,8 +2077,8 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'fmt.selectedListTitle': 'Selected ({count}): {names}',
   'fmt.selectPlaceholder': 'Select',
 
-  // Capsule & Multi-Session Overlay
-  'capsule.ariaMonitor': 'Usage & Speed Monitor',
+  // Capsule & Multi-Session Labels (retained for CLI statusline & shared formatters)
+  'capsule.ariaMonitor': 'AGY Pulse Monitor',
   'capsule.ariaMulti': 'Active Sessions Overview',
   'capsule.multiZero': '0 active',
   'capsule.multiRunning': '{count} active',
@@ -2356,15 +2088,6 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'capsule.tpsIdle': 'Idle',
   'capsule.quotaLeft': '{pct}% left',
   'capsule.quotaUnknown': '--% left',
-  'capsule.newVersion': 'Update',
-  'capsule.updating': 'Updating…',
-  'capsule.ariaUpdateTitle': 'New version available, click to update',
-  'capsule.hoverNewVer': 'Update v{ver} available',
-  'capsule.hoverNewVerGeneric': 'New version available',
-  'capsule.hoverUpdateHintTopbar': 'Click v{ver} in titlebar to update',
-  'capsule.hoverUpdateHintComposer': 'Click v{ver} badge to update',
-  'capsule.hoverUpdateHintTopbarGeneric': 'Click update badge in titlebar',
-  'capsule.hoverUpdateHintComposerGeneric': 'Click update badge to install',
   'multi.title': 'Active Sessions',
   'multi.ariaDialog': 'Active Sessions Panel',
   'multi.pinned': 'Pinned',
@@ -2380,8 +2103,30 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   // Live Overview & Widgets
   'module.metrics': 'Live Metrics',
   'module.context': 'Context Window',
-  'module.quotas': 'Available Quotas',
-  'module.live_tasks': 'Live Running Tasks',
+  'module.quotas': 'Budget & Quotas',
+  'module.live_tasks': 'Live Workers',
+  'module.local_feed': 'Local Feeds',
+  'overview.catalogLabel': 'Catalog',
+  'overview.asOfTime': 'As of {time}',
+  'overview.sourceOnline': 'online',
+  'overview.sourceOffline': 'offline',
+  'overview.sourcesDetail': 'Language Server: {ls} · CLI SQLite: {cli} · Bundled pricing catalog: {catalog}',
+  'overview.layoutPreservedNotice': 'Your previous overview card order was preserved. You can reset to the new AGY Pulse layout in Settings -> Layout.',
+  'overview.layoutPreservedDismiss': 'Dismiss',
+  'budget.title': 'Budget & Quotas',
+  'budget.tightestLabel': 'Tightest remaining quota',
+  'budget.window5h': '5h window',
+  'budget.windowWeekly': 'Weekly window',
+  'budget.resetsIn': 'Resets {time}',
+  'budget.forecastCollecting': 'Collecting burn rate samples…',
+  'budget.detailsShow': 'Details',
+  'budget.detailsHide': 'Hide',
+  'liveWorkers.idleLine': 'Idle · No active workers or subagents',
+  'liveWorkers.stepSpike': '{count} steps',
+  'liveWorkers.stalled': 'Stalled',
+  'localFeed.empty': 'No items',
+  'localFeed.unavailable': 'Source unavailable',
+  'localFeed.open': 'Open',
 
   // Capsule Slot Metric Options
   'capMetric.context': 'Context Usage (%)',
@@ -2751,134 +2496,24 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'stepCol.cost.th': 'Cost',
   'stepCol.cost.opt': 'Step Cost ($)',
 
-  // Preferences (3-Tab Modular Settings)
+  // Preferences (2-Level 4-Tab Settings)
   'settings.subTab.general': 'General',
-  'settings.subTab.structure': 'Structure',
-  'settings.subTab.account': 'Account',
-  'settings.subTab.other': 'Other',
-  'settings.account.current': 'Current account',
-  'settings.account.signedOut': 'Signed out',
-  'settings.account.unknown': 'Account status unavailable',
-  'settings.account.email': 'Account email',
-  'settings.account.googleLogin': 'Sign in with Google',
-  'settings.account.loginHint': 'Sign in with Google in your browser. The account will appear in this list automatically.',
-  'settings.account.loginWaiting': 'Choose a Google account and complete authorization in your browser. This list will update automatically.',
-  'settings.account.loginFinishing': 'Authorization received. Saving the account…',
-  'settings.account.loginSuccess': 'Signed in. The account has been added.',
-  'settings.account.loginCancelled': 'Sign-in cancelled.',
-  'settings.account.loginExpired': 'Sign-in expired. Click Sign in with Google to try again.',
-  'settings.account.loginDenied': 'Google authorization was cancelled. Try signing in again.',
-  'settings.account.loginStartFailed': 'Sign-in could not start. Try again.',
-  'settings.account.loginExchangeFailed': 'Sign-in could not finish. Check your connection and authorize again.',
-  'settings.account.openLoginPage': 'Reopen Google authorization',
-  'settings.account.cancelLogin': 'Cancel sign-in',
-  'settings.account.importExisting': 'Import existing credentials',
-  'settings.account.credential': 'OAuth credential',
-  'settings.account.credentialPlaceholder': 'Paste 1// refresh token or OAuth JSON…',
-  'settings.account.importHint': 'Paste an Antigravity refresh token or OAuth JSON containing a refresh_token. The account email is verified and the credential is encrypted on this device.',
-  'settings.account.save': 'Import credential',
-  'settings.account.capture': 'Save current credential',
-  'settings.account.reload': 'Refresh list',
-  'settings.account.switch': 'Switch and restart',
-  'settings.account.switchHint': 'Switching closes and reopens Antigravity App and the IDE sharing its sign-in. Save your work first.',
-  'settings.account.restarting': 'Restarting Antigravity with the selected account…',
-  'settings.account.switchStartFailed': 'The account switch could not start. Refresh the list and try again.',
-  'settings.account.clientCloseFailed': 'Antigravity could not fully exit. The switch is incomplete.',
-  'settings.account.clientRestartFailed': 'The credential was updated. Open Antigravity manually to finish switching.',
-  'settings.account.remove': 'Remove',
-  'settings.account.active': 'In use',
-  'settings.account.savedBadge': 'Backed up',
-  'settings.account.written': 'Credential written',
-  'settings.account.pending': 'The credential for {email} was written. If Antigravity stays on the previous account, reopen it.',
-  'settings.account.savedCredentials': 'Saved accounts',
-  'settings.account.empty': 'No saved credentials.',
-  'settings.account.loading': 'Loading saved credentials…',
-  'settings.account.saved': 'Credential saved.',
-  'settings.account.removed': 'Saved credential removed.',
-  'settings.account.switched': 'Account switched. Refreshing the current quota.',
-  'settings.account.switching': 'Verifying the credential and preparing to restart…',
-  'settings.account.verifying': 'Verifying the credential owner…',
-  'settings.account.loadQuota': 'Check quota',
-  'settings.account.loadingQuota': 'Checking…',
-  'settings.account.refreshFreqAria': 'Background account quota refresh interval',
-  'settings.account.refresh10m': '10 min',
-  'settings.account.refresh30m': '30 min',
-  'settings.account.refresh1h': '1 hr',
-  'settings.account.refresh3h': '3 hr',
-  'settings.account.refresh6h': '6 hr',
-  'settings.account.refresh12h': '12 hr',
-  'settings.account.refresh24h': '24 hr',
-  'settings.account.emptyCredentialQuota': 'There are no quota pools to display for this account.',
-  'settings.account.quota': 'Quota remaining by pool',
-  'settings.account.quota5h': '5 hours {percent}%',
-  'settings.account.quotaWeekly': 'Weekly {percent}%',
-  'settings.account.noQuota': 'Quota pools are unavailable for the current account.',
-  'settings.account.quotaStale': 'Quota refresh failed. Showing the last data for the current account.',
-  'settings.account.unsupported': 'Credential switching currently supports Antigravity shared sign-in on Windows.',
-  'settings.account.invalidEmail': 'Select a saved account first.',
-  'settings.account.invalidCredential': 'Enter a valid Antigravity OAuth credential for a personal account.',
-  'settings.account.credentialTooLarge': 'The credential exceeds the Windows Credential Manager limit of 2560 bytes.',
-  'settings.account.notFound': 'This credential was removed. Refresh the list.',
-  'settings.account.noCurrentCredential': 'The shared credential for the current account is unavailable.',
-  'settings.account.busy': 'Another window is updating credentials. Try again shortly.',
-  'settings.account.storeFailed': 'The credential operation failed. Try again.',
-  'settings.account.rollbackFailed': 'Writing and restoring the credential both failed. Check the active account in Antigravity before continuing.',
-  'settings.account.credentialAccessDenied': 'Windows denied access to Credential Manager. Open Antigravity in your Windows user session and try again.',
-  'settings.account.credentialChanged': 'This credential was updated in another window. Refresh the list and try again.',
-  'settings.account.credentialRejected': 'Google rejected this credential. Check that the Antigravity refresh token is still valid.',
-  'settings.account.identityMismatch': 'The credential belongs to a different account. Import the credential again.',
-  'settings.account.oauthClientUnavailable': 'The local Antigravity OAuth client configuration could not be read.',
-  'settings.account.oauthUnavailable': 'Google OAuth verification is unavailable. Check your network and try again.',
-  'settings.account.quotaUnavailable': 'Quota for this account is unavailable. Try again shortly.',
-  'settings.account.switchConfirm': 'Confirm switch',
-  'settings.account.removeConfirm': 'Confirm remove',
-  'settings.account.pwdBtnSet': 'Passphrase',
-  'settings.account.pwdBtnManage': 'Passphrase',
-  'settings.account.lockNow': 'Lock',
-  'settings.account.lockNowTip': 'Lock credential vault now',
-  'settings.account.unlockBtn': 'Unlock',
-  'settings.account.unlockPlaceholder': 'Enter passphrase to unlock…',
-  'settings.account.vaultLockedHint': 'Credential vault is locked. Enter your passphrase to switch accounts, manage credentials, or refresh quotas.',
-  'settings.account.forgotPwdToggle': 'Forgot?',
-  'settings.account.resetVaultHint': 'Encrypted backups cannot be recovered without the passphrase (your active IDE sign-in is unaffected). You can clear and reset the vault.',
-  'settings.account.resetVaultBtn': 'Reset vault',
-  'settings.account.resetVaultConfirm': 'Confirm reset',
-  'settings.account.pwdTabChange': 'Change passphrase',
-  'settings.account.pwdTabDisable': 'Remove passphrase',
-  'settings.account.pwdCurrentPlaceholder': 'Current passphrase…',
-  'settings.account.pwdNewPlaceholder': 'New passphrase (4–128 chars)…',
-  'settings.account.pwdConfirmPlaceholder': 'Confirm passphrase…',
-  'settings.account.pwdEnableSubmit': 'Enable',
-  'settings.account.pwdChangeSubmit': 'Update',
-  'settings.account.pwdDisableSubmit': 'Disable',
-  'settings.account.pwdSetHint': 'Adds passphrase encryption to all saved refresh tokens. Asked once per session when managing accounts; cannot be recovered if forgotten.',
-  'settings.account.pwdManageHint': 'Verify your current passphrase to set a new one or return to default OS encryption.',
-  'settings.account.pwdEnabledToast': 'Passphrase encryption enabled.',
-  'settings.account.pwdChangedToast': 'Passphrase updated.',
-  'settings.account.pwdDisabledToast': 'Passphrase protection disabled.',
-  'settings.account.vaultUnlockedToast': 'Credential vault unlocked.',
-  'settings.account.vaultLockedToast': 'Credential vault locked.',
-  'settings.account.vaultResetToast': 'Credential vault cleared and reset.',
-  'settings.account.vaultLocked': 'Enter your passphrase to unlock the vault first.',
-  'settings.account.wrongPassword': 'Incorrect passphrase. Try again.',
-  'settings.account.invalidPassword': 'Passphrase must be 4–128 characters and not blank.',
-  'settings.account.passwordMismatch': 'Passphrases do not match.',
-  'settings.account.passwordRateLimited': 'Too many failed attempts. Wait a moment and try again.',
-  'settings.account.vaultDecryptFailed': 'Vault decryption check failed.',
-  'settings.account.invalidActionNonce': 'Security token expired. Please try again.',
-  'settings.account.riskNotAccepted': 'Acknowledge the unofficial feature risk warning first.',
-  'settings.account.riskBody': 'Google has not authorized importing, storing, or switching Antigravity credentials or polling multi-account quotas in Antigravity App / IDE. Enabling multi-account management may get your Antigravity access, GCP services, or Google account disabled or banned; enabling this feature means you assume all associated risks. Make sure you know what you are doing!',
-  'settings.account.trendTitle': 'Quota Trend',
-  'settings.account.trendWinAria': 'Quota window selector',
-  'settings.account.win5h': '5 Hours',
-  'settings.account.winWeekly': 'Weekly',
-  'settings.account.trendEmpty': 'No quota history recorded in the selected time range.',
+  'settings.subTab.layout': 'Layout',
+  'settings.subTab.data': 'Data',
+  'settings.subTab.advanced': 'Advanced',
   'settings.subTab.aria': 'Preferences category tabs',
   'settings.saving': 'Saving…',
   'settings.saved': 'Saved',
   'settings.saveFailed': 'Save failed',
   'settings.resetDone': 'Reset to default',
   'settings.resetBtn': 'Reset',
+
+  // Quota Trend Card Labels
+  'settings.account.trendTitle': 'Quota Trend',
+  'settings.account.trendWinAria': 'Quota window selector',
+  'settings.account.win5h': '5 Hours',
+  'settings.account.winWeekly': 'Weekly',
+  'settings.account.trendEmpty': 'No quota history recorded in the selected time range.',
 
   // Preferences -> General Tab
   'settings.gen.appearanceTitle': 'Interface & Appearance',
@@ -2894,160 +2529,28 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'settings.gen.accentViolet': 'Violet',
   'settings.gen.accentCyan': 'Cyan',
   'settings.gen.accentRose': 'Rose',
-  'settings.gen.fontScale': 'Font Size',
-  'settings.gen.fontSm': 'Small',
-  'settings.gen.fontMd': 'Default',
-  'settings.gen.fontLg': 'Large',
-  'settings.gen.fontXl': 'XL',
-  'settings.gen.fontHint': 'Scales sidebar and popover typography while keeping the inline capsule compact',
-  'settings.gen.modernUi': 'Modern UI',
-  'settings.gen.modernUiOff': 'Off',
-  'settings.gen.modernUiOn': 'On',
-  'settings.gen.modernUiHint': 'Removes most borders in favor of soft tonal surfaces and smoother animations',
-  'settings.gen.updateTitle': 'Updates & Pricing',
-  'settings.gen.updateMode': 'Update Policy',
-  'settings.gen.updateManual': 'Notify only, update manually',
-  'settings.gen.updateAuto': 'Auto update',
-  'settings.gen.updateOff': 'Disable updates',
-  'settings.gen.pricingLabel': 'Pricing Catalog',
-  'settings.gen.versionLabel': 'Current Version',
-  'settings.gen.modelCount': '{count} models',
-  'settings.gen.srcRemote': 'Cloud synced',
-  'settings.gen.srcLocal': 'Local file',
-  'settings.gen.srcDefault': 'Built-in',
-  'settings.gen.syncAt': 'Synced {time}',
-  'settings.gen.pubAt': 'Published {date}',
-  'settings.gen.defaultPricing': 'Default catalog',
-  'settings.gen.syncBtn': 'Sync Pricing',
-  'settings.gen.syncingBtn': 'Syncing…',
-  'settings.gen.syncingMsg': 'Syncing pricing catalog…',
-  'settings.gen.syncedMsg': 'Pricing updated ({count} models)',
-  'settings.gen.syncFallbackMsg': 'Timed out, using local catalog',
-  'settings.gen.checkUpdateBtn': 'Check Updates',
-  'settings.gen.checkingBtn': 'Checking…',
-  'settings.gen.checkingMsg': 'Checking for updates…',
-  'settings.gen.checkFailedMsg': 'Check failed: {err}',
-  'settings.gen.upToDateMsg': 'Already up to date (v{ver})',
-  'settings.gen.downloadingMsg': 'Downloading update…',
-  'settings.gen.updatedRestartMsg': 'Update complete, restarting panel…',
-  'settings.gen.updateSkippedMsg': 'Update not applied',
-  'settings.gen.updateFailedMsg': 'Update failed',
-  'settings.gen.canUpgradeSub': 'v{ver} available ({mode})',
-  'settings.gen.upgradeToBtn': 'Upgrade to v{ver}',
-  'settings.gen.manualUpgradeBtn': 'Upgrade v{ver}',
-  'settings.gen.updateOffSub': 'Notifications off ({mode})',
-  'settings.gen.latestSub': 'Up to date ({mode})',
+  'settings.gen.panelZoom': 'Panel Zoom',
+  'settings.gen.density': 'Density',
+  'settings.gen.densityComfortable': 'Comfortable',
+  'settings.gen.densityCompact': 'Compact',
+  'settings.gen.thresholdsTitle': 'Quota Alert Thresholds',
+  'settings.gen.warnPct': 'Warning Below (%)',
+  'settings.gen.dangerPct': 'Critical Below (%)',
 
-  // Preferences -> General Tab -> Antigravity Host UI Language (decoupled Host I18n)
-  'settings.hostI18n.title': 'Antigravity UI Language',
-  'settings.hostI18n.langLabel': 'Host Language',
-  'settings.hostI18n.langOff': 'Original (Off)',
-  'settings.hostI18n.langHint': 'Downloads built language packs on demand from the repository and applies lossless runtime UI translation without patching app files or chat content',
-  'settings.hostI18n.optInstalled': 'Installed v{ver}',
-  'settings.hostI18n.optRemote': 'Download · {size}',
-  'settings.hostI18n.refreshManifestTip': 'Refresh repository language pack manifest',
-  'settings.hostI18n.refreshingManifestMsg': 'Refreshing language manifest…',
-  'settings.hostI18n.manifestSyncedMsg': 'Manifest updated ({count} packs)',
-  'settings.hostI18n.manifestFailedMsg': 'Failed to fetch language manifest',
-  'settings.hostI18n.depthLabel': 'Translation Depth',
-  'settings.hostI18n.depthLight': 'Light',
-  'settings.hostI18n.depthDeep': 'Deep',
-  'settings.hostI18n.depthLightHint': 'Light mode keeps common English engineering terms (MCP, Skill, Workspace, Subagent, Swarm, Diff, Terminal) and model names untranslated',
-  'settings.hostI18n.depthDeepHint': 'Deep mode localizes engineering terms alongside general UI copy while preserving model names and slash commands',
-  'settings.hostI18n.downloadingMsg': 'Downloading {locale} pack…',
-  'settings.hostI18n.downloadedAndAppliedMsg': 'Pack verified and applied',
-  'settings.hostI18n.appliedMsg': 'Language applied live',
-  'settings.hostI18n.disabledMsg': 'Translation disabled and UI restored',
-  'settings.hostI18n.depthSwitchedMsg': 'Translation depth switched',
-  'settings.hostI18n.packUpdatedMsg': 'Language pack updated and reapplied',
-  'settings.hostI18n.cacheRemovedMsg': 'Local pack cache removed',
-  'settings.hostI18n.actionFailed': 'Language pack operation failed',
-  'settings.hostI18n.entriesCount': '{count} entries',
-  'settings.hostI18n.appliedWindows': '{count} window(s) active',
-  'settings.hostI18n.updatePackBtn': 'Update to v{ver}',
-  'settings.hostI18n.redownloadBtn': 'Check Update',
-  'settings.hostI18n.removeCacheBtn': 'Remove Cache',
-  'settings.hostI18n.devToolsTitle': 'Missing UI String Collector',
-  'settings.hostI18n.devToolsHint': 'Scans visible Antigravity UI controls for untranslated English phrases (excluding chat content and code) to help complete packs or author new languages',
-  'settings.hostI18n.collectBtn': 'Collect Missing Strings',
-  'settings.hostI18n.collectingBtn': 'Collecting…',
-  'settings.hostI18n.collectedResult': 'Collected {count} untranslated UI strings across {targets} window(s)',
-  'settings.hostI18n.collectedEmpty': 'No untranslated English UI strings detected on active pages',
-  'settings.hostI18n.collectFailed': 'Collection failed — verify remote debugging bridge is active',
-  'settings.hostI18n.copyJsonBtn': 'Copy JSON',
-  'settings.hostI18n.exportJsonBtn': 'Export JSON',
-
-  // Preferences -> Structure Tab
-  'settings.str.thirdTabAria': 'Structure section tabs',
-  'settings.str.tabMount': 'Mount & Bar',
-  'settings.str.tabHover': 'Hover View',
-  'settings.str.tabOverview': 'Overview',
-  'settings.str.tabSteps': 'Step Table',
-  'settings.str.previewMountSidebarHint': 'Window capsule is disabled in Sidebar Only mode; switching back to Titlebar or Composer applies the capsule above',
-  'settings.str.mountSection': 'Mount & Capsule Bar',
-  'settings.str.mountBadge': '{count}/5 slots',
-  'settings.str.mountMode': 'Panel Mount Mode',
-  'settings.str.mountDual': 'Dual Mount (Titlebar + Sidebar)',
-  'settings.str.mountComposer': 'Composer Mount (Input Box + Sidebar)',
-  'settings.str.mountSidebar': 'Sidebar Only',
-  'settings.bridge.restartTitle': 'Launch Flag Auto-Configured — Restart Once to Activate',
-  'settings.bridge.ctxRestartTitle': 'Launch Flag Auto-Configured — Restart Once for Context Override',
-  'settings.bridge.restartBody': 'Automatically added --remote-debugging-port=0 to your shortcuts, startup entries, and protocol handlers (subsequent shortcut launches mount automatically). Click below to close background processes and relaunch now.',
-  'settings.bridge.readOnlyTitle': 'Public Shortcut Protected — Authorize & Relaunch to Activate',
-  'settings.bridge.ctxReadOnlyTitle': 'Public Shortcut Protected — Authorize & Relaunch for Context Override',
-  'settings.bridge.readOnlyBody': 'Personal launch entries are configured, but public shortcuts require administrator permission. Click below and approve the system prompt to patch public shortcuts once and relaunch.',
-  'settings.bridge.macTitle': 'Debug Port Inactive — One-Click Relaunch to Enable Mount',
-  'settings.bridge.ctxMacTitle': 'Debug Port Inactive — One-Click Relaunch for Context Override',
-  'settings.bridge.noPortTitle': 'Local Debug Port Missing — Window Mount Inactive',
-  'settings.bridge.unreachableTitle': 'Local Debug Port Not Ready — Window Mount Inactive',
-  'settings.bridge.ctxTitle': 'Local Debug Port Inactive — Context Override Pending',
-  'settings.bridge.guideWin': 'Antigravity 2.33.0+ no longer opens a debug port by default. Click "Relaunch & Enable Mount" to auto-configure shortcuts, close tray background processes, and relaunch.',
-  'settings.bridge.guideMac': 'Due to macOS app code signing, cold launches from Dock omit the debug port flag. Click below to relaunch with the flag in one click (stays active until you fully Quit via Cmd+Q).',
-  'settings.bridge.guideLinux': 'Antigravity 2.33.0+ no longer opens a debug port by default. Click "Relaunch & Enable Mount" to update your .desktop launcher and relaunch.',
-  'settings.bridge.relaunchBtn': 'Relaunch & Enable Mount',
-  'settings.bridge.relaunchAuthBtn': 'Authorize & Relaunch',
-  'settings.bridge.relaunchingBtn': 'Relaunching Host...',
-  'settings.bridge.relaunchFailed': 'Auto-relaunch failed — quit from tray and retry',
-  'settings.bridge.dismissAria': 'Dismiss notice for now',
-  'settings.bridge.copyFlagBtn': 'Copy {cmd}',
-  'settings.bridge.copiedBtn': 'Copied to Clipboard',
-  'settings.str.popoverWidthLabel': 'Popover Width',
-  'settings.str.popoverWidthAuto': 'Auto Fit',
-  'settings.str.popoverWidthCustom': 'Custom',
-  'settings.str.popoverWidthHint': 'Auto Fit widens wide tables like Step Records to avoid horizontal scroll; Custom accepts 440–1080 px',
-  'settings.str.multiToggle': 'Active Sessions Pill',
-  'settings.str.contextAgentModeLabel': 'Capsule & Hover Context',
+  // Preferences -> Layout Tab
+  'settings.str.contextAgentModeLabel': 'Default Context Agent',
   'settings.str.contextAgentMain': 'Lock Main Agent',
   'settings.str.contextAgentAuto': 'Follow Active',
-  'settings.str.cliCapsuleToggle': 'CLI Bottom Capsule',
-  'settings.str.cliSlotsLabel': 'CLI Slot Order (Left → Right, 1–6, draggable)',
-  'settings.str.addCliSlot': 'Add CLI Slot ({count}/{max})',
-  'settings.str.cliCustomCmdHint': 'Custom statusLine command detected; preserved automatically unless you take over',
-  'settings.str.cliPausedHint': 'CLI statusLine is currently paused or not yet configured',
-  'settings.str.cliFlagsOverrideHint': 'Explicit CLI launch flags (--slots / --preset) detected and take precedence over these slots',
-  'settings.str.cliRestoreBtn': 'Take Over & Restore',
-  'settings.str.cliEnableBtn': 'Re-enable in CLI',
-  'settings.str.cliClearFlagsBtn': 'Clear Flag Override',
-  'settings.str.cliRestoringBtn': 'Applying...',
-  'settings.str.cliPreviewRunning': '{count} active',
   'settings.str.show': 'Show',
   'settings.str.hide': 'Hide',
   'settings.str.on': 'On',
   'settings.str.off': 'Off',
-  'settings.str.capsuleSlotsLabel': 'Capsule Metrics & Order (Left → Right, 1–5, draggable)',
-  'settings.str.addCapsuleSlot': 'Add Slot ({count}/{max})',
-  'settings.str.hoverSection': 'Hover Quick-View',
-  'settings.str.hoverBadgeOff': 'Off',
-  'settings.str.hoverBadgeCount': '{count} modules',
-  'settings.str.hoverModulesLabel': 'Hover Popup Modules (Top → Bottom, 0–4, draggable)',
-  'settings.str.hoverEmptyHint': 'Hover quick-view disabled (click capsule to open full panel)',
-  'settings.str.addHoverModule': 'Add Module ({count}/{max})',
   'settings.str.overviewSection': 'Live Overview Layout',
   'settings.str.overviewBadge': '{modCount} mod · {metCount} cells',
   'settings.str.overviewModulesLabel': 'Overview Modules & Order (Top → Bottom, min 1, draggable)',
   'settings.str.addOverviewModule': 'Add Module ({count}/{max})',
-  'settings.str.overviewMetricsLabel': 'First-Row Metrics (Left → Right, 1–4, draggable)',
-  'settings.str.overviewMetricsInactiveHint': '"Live Metrics" is hidden here; these cells still apply to Hover Quick-View or when re-added',
+  'settings.str.overviewMetricsLabel': 'Metric Matrix Cells (Left → Right, 1–4, draggable)',
+  'settings.str.overviewMetricsInactiveHint': '"Live Metrics" is hidden here; these cells apply when re-added',
   'settings.str.addOverviewMetric': 'Add Metric ({count}/{max})',
   'settings.str.stepsSection': 'Step Table Columns',
   'settings.str.stepsBadge': '{count} cols',
@@ -3071,8 +2574,17 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'settings.mock.turnPromptLatest': 'Fix token refresh race condition under concurrent requests and add tests',
   'settings.mock.turnPromptPrev': 'Audit route guards and expired session cleanup logic',
 
-  // Preferences -> Other Tab
-  'settings.oth.modelTitle': 'Model Identity Display',
+  // Preferences -> Data Tab
+  'settings.data.budgetTitle': 'Weekly Budget Display',
+  'settings.data.weeklyMode': 'Weekly Cap Mode',
+  'settings.data.weeklyAuto': 'Official Quota',
+  'settings.data.weeklyCost': 'Custom Cost',
+  'settings.data.weeklyTokens': 'Custom Tokens',
+  'settings.data.weeklyCostLimit': 'Weekly Cost Limit (USD)',
+  'settings.data.weeklyTokenLimit': 'Weekly Token Limit (M)',
+
+  // Preferences -> Data & Advanced Shared Keys
+  'settings.oth.modelTitle': 'Model Identity & Standalone',
   'settings.oth.modelFormat': 'Model Name Format',
   'settings.oth.modelShort': 'Short Alias (e.g. argon-4-high)',
   'settings.oth.modelUpstream': 'Raw Upstream ID (e.g. gemini-3.8-flash-n)',
@@ -3080,41 +2592,17 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'settings.oth.orchFormat': 'Orchestrator Series ID',
   'settings.oth.orchCompact': 'Compact Alias (e.g. orchestrator-argon)',
   'settings.oth.orchFull': 'Full Upstream ID (e.g. gemini-pro-orchestrator)',
-  'settings.oth.expTitle': 'Experimental',
+  'settings.oth.expTitle': 'Quota Reservation (Experimental)',
   'settings.oth.expBadge': 'Experimental',
   'settings.oth.quotaReserveLabel': 'Quota Reservation Estimate',
-  'settings.oth.quotaReserveDesc': 'Estimate 0.5% / 1% 5h & weekly lease holds in Available Quotas and highlight the reserved share in violet',
+  'settings.oth.quotaReserveDesc': 'Estimate 0.5% / 1% 5h & weekly lease holds in Budget & Quotas and highlight the reserved share',
   'settings.oth.quotaReserveLogLabel': 'Reservation Observation Log',
   'settings.oth.quotaReserveLogDesc': 'Copy persisted quota jump & refund observations to clipboard (retained across restarts)',
   'settings.oth.exportReserveLogBtn': 'Export Reserve Log',
   'settings.oth.exportReserveLogCopied': 'Copied {count} log entries to clipboard',
   'settings.oth.exportReserveLogEmpty': 'No events yet; copied current summary to clipboard',
   'settings.oth.exportReserveLogFailed': 'Failed to copy reservation log',
-  'settings.oth.baselineTitle': 'Model Context Settings',
-  'settings.oth.ctxRiskTitle': 'Unofficial Override Risk Warning',
-  'settings.oth.ctxRiskBody': 'Google has not authorized modifying model context limits in Antigravity App / IDE. Altering context limits may get your Antigravity access, GCP services, or Google account disabled or banned; enabling this feature means you assume all associated risks. Make sure you know what you are doing!',
-  'settings.oth.ctxRiskAcceptBtn': 'I Understand the Risk, Unlock',
-  'settings.oth.ctxModel': 'Model',
-  'settings.oth.ctxMainLabel': 'Main Agent',
-  'settings.oth.ctxSwarmLabel': 'Subagents & Swarm',
-  'settings.oth.ctxSwarmError': 'Local sync failed: {error}',
-  'settings.oth.ctxBaselineLabel': 'Context Window Limit',
-  'settings.oth.ctxChooseModel': 'Choose a model',
-  'settings.oth.ctxDefault': 'Follow host settings',
-  'settings.oth.ctxExpensive': '{name} (uses more quota)',
-  'settings.oth.ctxTokens': '{count} tokens',
-  'settings.oth.ctxUnavailable': '{name} (currently unavailable)',
-  'settings.oth.ctxConfigured': '{name} · Set',
-  'settings.oth.ctxConfiguredReported': '{name} · Set / Last seen {reported}',
-  'settings.oth.ctxPendingBridge': '{name} · Pending Restart',
-  'settings.oth.ctxDefaultReported': 'Default · Last seen {name}',
-  'settings.oth.ctxReported': 'The host reported {name} on the latest request.',
-  'settings.oth.ctxMixed': 'Different limits by thinking level',
-  'settings.oth.ctxMixedHint': 'Thinking levels for this model have different saved limits. Choose a limit to apply it to all levels.',
-  'settings.oth.ctxBaselineHint': 'Thinking levels for the same model share a limit. Saved limits are reapplied at plugin startup and used for future messages.',
-  'settings.oth.ctxNoModels': 'The host has not returned any available models.',
-  'settings.oth.ctxNoOptions': 'The host has not provided context options or a capacity for this model. Follow host settings is the only available option.',
-  'settings.oth.maintTitle': 'Cache & Reset',
+  'settings.oth.maintTitle': 'Cache & Preferences Backup',
   'settings.oth.cacheLabel': 'Local Trajectory Cache',
   'settings.oth.cacheDesc': 'Clear cached step records and rescan all conversation transcripts immediately',
   'settings.oth.rebuildBtn': 'Rebuild Trajectory Cache',
@@ -3122,53 +2610,27 @@ const I18N_MESSAGES_EN_US = Object.freeze({
   'settings.oth.rebuildDone': 'Trajectory cache rebuilt',
   'settings.oth.rebuildFailed': 'Failed to rebuild cache',
   'settings.oth.resetLabel': 'Factory Defaults',
-  'settings.oth.resetDesc': 'Restore all preferences across General, Structure, and Other tabs to default values',
+  'settings.oth.resetDesc': 'Restore all preferences across General, Layout, Data, and Advanced tabs to default values',
   'settings.oth.resetAllBtn': 'Reset All Defaults',
   'settings.oth.resetConfirmBtn': 'Click Again to Confirm',
   'settings.oth.resettingBtn': 'Resetting…',
   'settings.oth.resetAllDone': 'All preferences restored to defaults',
   'settings.oth.backupLabel': 'Preferences Backup & Restore',
-  'settings.oth.backupDesc': 'Export or import portable UI, capsule, and table preferences as JSON',
+  'settings.oth.backupDesc': 'Export or import portable UI, layout, and table preferences as JSON',
   'settings.oth.exportJsonBtn': 'Export JSON',
   'settings.oth.importJsonBtn': 'Import JSON',
   'settings.oth.exportDone': 'Preferences JSON exported',
   'settings.oth.importDone': 'Restored {count} preference settings',
   'settings.oth.importInvalid': 'Import failed: invalid JSON or no recognized settings',
-  'settings.oth.migTitle': 'Cross-Client Session Migration',
-  'settings.oth.migDesc': 'Migrate selected sessions on demand with automatic source and summary backups',
-  'settings.oth.migRefreshBtn': 'Refresh',
-  'settings.oth.migSourceLabel': 'Source Client',
-  'settings.oth.migTargetLabel': 'Target Client',
-  'settings.oth.migModeLabel': 'Migration Mode',
-  'settings.oth.migModeMove': 'Full Move (Recommended)',
-  'settings.oth.migModeClone': 'Clone Copy',
-  'settings.oth.migModeMoveHint': 'Assigns an isolated target ID while preserving all historical steps/details; archives source backup before moving',
-  'settings.oth.migModeCloneHint': 'Keeps source intact with a fresh UUID; only counts new steps generated after cloning',
-  'settings.oth.migProjectLabel': 'Target Project',
-  'settings.oth.migProjectOutside': 'Standalone (No Project)',
-  'settings.oth.migClientDesktop': 'Desktop App / Modern IDE',
-  'settings.oth.migClientCli': 'Antigravity CLI',
-  'settings.oth.migClientIdeLegacy': 'Legacy IDE (.db)',
-  'settings.oth.migSearchPlaceholder': 'Filter sessions by title or workspace…',
-  'settings.oth.migSelectAll': 'Select all',
-  'settings.oth.migClearSel': 'Clear',
-  'settings.oth.migSelectedCount': '{selected} / {total} selected',
-  'settings.oth.migRunningTag': 'Running',
-  'settings.oth.migStepsUnit': '{count} steps',
-  'settings.oth.migEmpty': 'No migratable sessions in this source client',
-  'settings.oth.migNoMatch': 'No matching sessions',
-  'settings.oth.migActionBtn': 'Migrate Selected ({count})',
-  'settings.oth.migRunningBtn': 'Migrating…',
-  'settings.oth.migDoneDesktop': 'Migrated {count} session(s) to "{project}". Press Ctrl+R in Desktop App to refresh the sidebar',
-  'settings.oth.migDoneCli': 'Migrated {count} session(s) to CLI. Use the command below to resume',
-  'settings.oth.migPartialWarn': ' ({failed} skipped or failed)',
-  'settings.oth.migReloadBtn': 'Reload Window',
-  'settings.oth.migCopyCmd': 'Copy',
-  'settings.oth.migCopied': 'Copied',
-  'settings.oth.migErrLocked': 'Source database is locked by its open client. Close that terminal/window first, or switch to Clone Copy',
-  'settings.oth.migErrExists': 'A session with the same ID already exists in target (switch to Clone Copy if you want a duplicate)',
-  'settings.oth.migErrRunning': 'Session is currently running; wait until idle before migrating',
-  'settings.oth.migFailed': 'Migration failed: {reason}',
+
+  // Preferences -> Advanced Tab
+  'settings.adv.standalonePort': 'Standalone Web Port',
+  'settings.adv.overlayTitle': 'Local Overlay & CLI StatusLine',
+  'settings.adv.overlayInactive': 'No local overlay detected (~/.config/agy-pulse/local/)',
+  'settings.adv.overlayActive': 'Local overlay active · {feeds} feed(s) · {warnings} warning(s)',
+  'settings.adv.checkOverlayBtn': 'Refresh Diagnostics',
+  'settings.adv.cliHintLabel': 'Read-Only CLI StatusLine Snippet',
+  'settings.adv.aboutTitle': 'About & Factory Reset',
 
   // Structured Live Activity Actions
   'live.act.run_command': 'Run Command',
@@ -3362,11 +2824,12 @@ return { I18N_DICTIONARIES, normalizeI18nLanguage, detectHostSystemLocale, i18nS
 
 // --- src/core/appearance.js ---
 const { THEME_ACCENT_PRESETS, FONT_SCALE_FACTORS, PANEL_SCALE_FACTORS, normalizeClientThemeAccent, normalizeClientFontScale, normalizeClientModernUi, resolveSettingsModernUi, isModernUiActiveForElement, parseCssColorLuminance, detectHostColorScheme, applyAppearanceToRoot } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Theme accent palette & panel font-scale appearance engine.
- * Applies CSS custom properties cleanly to Sidebar `:root` and Shadow DOM hosts,
- * while strictly isolating `#ag-usage-monitor-capsule` from font scaling.
+ * @fileoverview Theme accent palette, unified high-contrast modern theme,
+ * density, and 7-step independent panel zoom appearance engine.
  */
+
 
 const THEME_ACCENT_PRESETS = Object.freeze([
   { key: 'host', labelKey: 'settings.gen.accentHost', cssColor: '' },
@@ -3774,21 +3237,23 @@ function applyAppearanceToRoot(targetEl, settings, { includeFontScale = true } =
   const colorScheme = detectHostColorScheme(targetEl);
   setAttrIfChanged(targetEl, 'data-color-scheme', colorScheme);
 
-  const isModernUi = resolveSettingsModernUi(settings);
-  if (isModernUi) {
-    setAttrIfChanged(targetEl, 'data-modern-ui', 'true');
-  } else {
-    removeAttrIfPresent(targetEl, 'data-modern-ui');
-  }
+  // Unified high-contrast modern theme (single visual system; legacy classic toggle removed)
+  setAttrIfChanged(targetEl, 'data-modern-ui', 'true');
+
+  const density = normalizeDensity(settings?.density ?? DEFAULT_PANEL_DENSITY);
+  setAttrIfChanged(targetEl, 'data-density', density);
 
   if (includeFontScale) {
     const scaleKey = normalizeClientFontScale(settings?.fontScale);
-    const factor = FONT_SCALE_FACTORS[scaleKey] ?? 1;
-    const panelFactor = PANEL_SCALE_FACTORS[scaleKey] ?? 1;
-    setOrClearStyleVar(targetEl, '--ui-font-scale', factor === 1 ? '' : String(factor));
-    setOrClearStyleVar(targetEl, '--ui-panel-scale', panelFactor === 1 ? '' : String(panelFactor));
+    const fontFactor = FONT_SCALE_FACTORS[scaleKey] ?? 1;
+    const panelZoom = normalizePanelZoom(settings?.panelZoom ?? DEFAULT_PANEL_ZOOM);
+    const effectiveZoom = +(panelZoom * fontFactor).toFixed(4);
+    setOrClearStyleVar(targetEl, '--ui-panel-zoom', String(panelZoom));
+    setOrClearStyleVar(targetEl, '--ui-font-scale', effectiveZoom === 1 ? '' : String(effectiveZoom));
+    setOrClearStyleVar(targetEl, '--ui-panel-scale', panelZoom === 1 ? '' : String(panelZoom));
     setAttrIfChanged(targetEl, 'data-font-scale', scaleKey);
   } else {
+    setOrClearStyleVar(targetEl, '--ui-panel-zoom', '1');
     setOrClearStyleVar(targetEl, '--ui-font-scale', '');
     setOrClearStyleVar(targetEl, '--ui-panel-scale', '');
     removeAttrIfPresent(targetEl, 'data-font-scale');
@@ -14788,6 +14253,7 @@ return { CHART_CURVE_MORPH_MS, canAnimateChartInBrowser, evalCubicBezier, create
 
 // --- src/components/charts/TrendAreaChart.js ---
 const { HEATMAP_DAYS_THRESHOLD, createTrendAreaChart } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 交互式历史用量趋势图组件 (TrendAreaChart).
  * 支持双模式自适应切换：
@@ -15748,7 +15214,21 @@ function createTrendAreaChart({ onSelectSlot = null } = {}) {
       cachedSvgRect = null;
       return;
     }
-    const relX = ((e.clientX - rect.left) / rect.width) * viewW;
+    let relX = ((e.clientX - rect.left) / rect.width) * viewW;
+    if (typeof svg.getScreenCTM === 'function' && typeof svg.createSVGPoint === 'function') {
+      try {
+        const ctm = svg.getScreenCTM();
+        if (ctm && typeof ctm.inverse === 'function') {
+          const pt = svg.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const localPt = pt.matrixTransform(ctm.inverse());
+          if (Number.isFinite(localPt?.x)) relX = localPt.x;
+        }
+      } catch {
+        // Fallback to cachedSvgRect ratio
+      }
+    }
     const { leftX, spanX } = resolvePlotBounds(viewW);
     const ratio = (relX - leftX) / Math.max(1, spanX);
     const idx = Math.max(
@@ -17328,6 +16808,7 @@ return { MODEL_COLOR_VARS, getStepModelGroupKey, toChronologicalSteps, clampValu
 
 // --- src/components/charts/SessionStepCharts.js ---
 const { createSessionLineChart, createModelFitChart } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 当前会话步骤级线性走势图与模型趋势拟合图组件 (SessionStepCharts).
  *
@@ -17642,7 +17123,21 @@ function createSessionLineChart() {
       cachedPlotSvgRect = null;
       return;
     }
-    const relX = ((e.clientX - rect.left) / rect.width) * viewW;
+    let relX = ((e.clientX - rect.left) / rect.width) * viewW;
+    if (typeof svg.getScreenCTM === 'function' && typeof svg.createSVGPoint === 'function') {
+      try {
+        const ctm = svg.getScreenCTM();
+        if (ctm && typeof ctm.inverse === 'function') {
+          const pt = svg.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const localPt = pt.matrixTransform(ctm.inverse());
+          if (Number.isFinite(localPt?.x)) relX = localPt.x;
+        }
+      } catch {
+        // Fallback to cachedPlotSvgRect ratio
+      }
+    }
     const { leftX, spanX } = resolvePlotBounds(viewW);
     const ratio = (relX - leftX) / Math.max(1, spanX);
     const idx = Math.max(
@@ -23962,6 +23457,507 @@ const LiveActivityWidget = defineComponent({
 return { buildFallbackRunningConversations, LiveActivityWidget };
 })();
 
+// --- src/features/budget/BudgetWidget.js ---
+const { BudgetWidget } = (() => {
+/**
+ * @fileoverview AGY Pulse v0.2 Hero Budget & Quota Card (`BudgetWidget.js`).
+ * Shows tightest remaining % (26px tabular mono), 1-sentence burn-rate forecast,
+ * compact 1-row-per-pool remaining bars with unified threshold tones, and an
+ * expandable details drawer preserving full QuotaPoolsWidget cycle/reservation/rate telemetry.
+ */
+
+
+function formatTierShortBadge(account) {
+  const tier = String(account?.tierBadge || account?.tier || '').trim();
+  if (!tier) return '';
+  if (/ultra.*20x|20x/i.test(tier)) return 'Ultra 20x';
+  if (/ultra.*5x|5x|ultra-lite/i.test(tier)) return 'Ultra 5x';
+  if (/ultra/i.test(tier)) return 'Ultra';
+  if (/pro/i.test(tier)) return 'Pro';
+  if (/free/i.test(tier)) return 'Free';
+  return tier.slice(0, 18);
+}
+
+function createCompactPoolRow() {
+  const nameEl = h('span', { className: 'budget-pool-name', text: '' });
+  const pctEl = h('span', { className: 'budget-pool-pct', text: '—' });
+  const resetEl = h('span', { className: 'budget-pool-reset', text: '' });
+  const fillEl = h('div', { className: 'budget-pool-bar-fill' });
+  const trackEl = h('div', { className: 'budget-pool-bar-track' }, [fillEl]);
+  const el = h('div', { className: 'budget-pool-row' }, [
+    h('div', { className: 'budget-pool-row-head' }, [nameEl, h('span', { className: 'budget-pool-meta' }, [resetEl, pctEl])]),
+    trackEl,
+  ]);
+  return { el, nameEl, pctEl, resetEl, fillEl };
+}
+
+const BudgetWidget = defineComponent({
+  name: 'BudgetWidget',
+  setup({ props, onCleanup }) {
+    let detailsExpanded = false;
+    let latestData = null;
+
+    const titleEl = h('span', { text: t('budget.title') });
+    const tierBadgeEl = h('span', { className: 'budget-tier-badge', hidden: true, text: '' });
+    const expandBtnText = h('span', { text: t('budget.detailsShow') });
+    const expandBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'budget-expand-btn',
+        'aria-expanded': 'false',
+        onClick: () => {
+          detailsExpanded = !detailsExpanded;
+          syncExpandState();
+        },
+      },
+      [expandBtnText]
+    );
+
+    const heroPctEl = h('div', { className: 'budget-hero-pct', text: '—' });
+    const heroLabelEl = h('span', { className: 'budget-hero-label', text: t('budget.tightestLabel') });
+    const heroResetEl = h('span', { className: 'budget-hero-reset', text: '' });
+    const forecastEl = h('p', { className: 'budget-forecast-line', text: t('budget.forecastCollecting') });
+
+    const heroBlock = h('div', { className: 'budget-hero-block' }, [
+      h('div', { className: 'budget-hero-main' }, [
+        heroPctEl,
+        h('div', { className: 'budget-hero-meta' }, [heroLabelEl, heroResetEl]),
+      ]),
+      forecastEl,
+    ]);
+
+    const compactListEl = h('div', { className: 'budget-compact-list' });
+    const rowPool = [];
+
+    const detailsQuotaWidget = QuotaPoolsWidget({ compactHover: Boolean(props.compactHover) });
+    const detailsWrapEl = h('div', { className: 'budget-details-drawer', hidden: true }, [
+      detailsQuotaWidget.el,
+    ]);
+
+    const rootEl = h('section', { className: 'panel budget-card', 'data-widget': 'budget' }, [
+      h('div', { className: 'panel-header' }, [
+        h('span', { className: 'panel-title' }, [
+          createSvgIcon('bolt', { size: 13 }),
+          titleEl,
+          tierBadgeEl,
+        ]),
+        expandBtn,
+      ]),
+      heroBlock,
+      compactListEl,
+      detailsWrapEl,
+    ]);
+
+    function syncExpandState() {
+      patchAttr(detailsWrapEl, 'hidden', !detailsExpanded);
+      patchAttr(expandBtn, 'aria-expanded', detailsExpanded ? 'true' : 'false');
+      patchText(expandBtnText, detailsExpanded ? t('budget.detailsHide') : t('budget.detailsShow'));
+      if (detailsExpanded && latestData) {
+        detailsQuotaWidget.refs.update({ data: latestData });
+      }
+    }
+
+    function update({ data = null, minuteTick = undefined } = {}) {
+      latestData = data;
+      patchText(titleEl, t('budget.title'));
+      patchText(expandBtnText, detailsExpanded ? t('budget.detailsHide') : t('budget.detailsShow'));
+
+      const tierStr = formatTierShortBadge(data?.account);
+      patchAttr(tierBadgeEl, 'hidden', !tierStr);
+      if (tierStr) patchText(tierBadgeEl, tierStr);
+
+      const thresholds = normalizeQuotaThresholds(data?.settings?.quotaThresholds);
+      const pools = Array.isArray(data?.quotas?.pools) ? data.quotas.pools : [];
+      const tightest = resolveTightestQuotaWindow(pools, thresholds);
+      const isEn = getEffectiveLocale() === 'en-US';
+
+      if (tightest && Number.isFinite(tightest.remainingPct)) {
+        const rounded = Math.round(tightest.remainingPct);
+        const tone = resolveQuotaToneClass(tightest.remainingPct, thresholds);
+        patchText(heroPctEl, `${rounded}%`);
+        patchClasses(heroPctEl, {
+          'tone-ok': tone === 'ok',
+          'tone-warn': tone === 'warn',
+          'tone-danger': tone === 'danger',
+        });
+        patchText(
+          heroLabelEl,
+          `${tightest.poolLabel || tightest.poolKey || ''} · ${tightest.windowKind === 'weekly' ? t('budget.windowWeekly') : t('budget.window5h')}`
+        );
+        const resetCountdown = tightest.resetTime ? formatCountdown(tightest.resetTime) : '';
+        patchText(
+          heroResetEl,
+          resetCountdown ? t('budget.resetsIn', { time: resetCountdown }) : ''
+        );
+      } else {
+        patchText(heroPctEl, '—');
+        patchClasses(heroPctEl, { 'tone-ok': false, 'tone-warn': false, 'tone-danger': false });
+        patchText(heroLabelEl, t('budget.tightestLabel'));
+        patchText(heroResetEl, '');
+      }
+
+      const forecast = data?.quotas?.forecast || null;
+      if (forecast) {
+        const msg = isEn ? forecast.messageEn : forecast.messageZh;
+        patchText(forecastEl, msg || t('budget.forecastCollecting'));
+        patchClasses(forecastEl, {
+          'is-warn': forecast.status === 'depletes_before_reset',
+          'is-ok': forecast.status === 'safe_until_reset',
+        });
+      } else {
+        patchText(forecastEl, t('budget.forecastCollecting'));
+        patchClasses(forecastEl, { 'is-warn': false, 'is-ok': false });
+      }
+
+      // Sync compact 1-row-per-pool remaining bars
+      while (rowPool.length < pools.length) {
+        const row = createCompactPoolRow();
+        rowPool.push(row);
+        compactListEl.appendChild(row.el);
+      }
+      for (let i = 0; i < rowPool.length; i += 1) {
+        const row = rowPool[i];
+        const pool = pools[i];
+        if (!pool) {
+          patchAttr(row.el, 'hidden', true);
+          continue;
+        }
+        patchAttr(row.el, 'hidden', false);
+        const rem = Number.isFinite(Number(pool.remainingPct))
+          ? Math.max(0, Math.min(100, Number(pool.remainingPct)))
+          : Number.isFinite(Number(pool.weeklyRemainingPct))
+            ? Math.max(0, Math.min(100, Number(pool.weeklyRemainingPct)))
+            : null;
+        const tone = rem === null ? 'neutral' : resolveQuotaToneClass(rem, thresholds);
+        patchText(row.nameEl, String(pool.poolLabel || pool.poolKey || 'Pool'));
+        patchText(row.pctEl, rem === null ? '—' : `${Math.round(rem)}%`);
+        const cd = pool.resetTime ? formatCountdown(pool.resetTime) : '';
+        patchText(row.resetEl, cd ? `↻ ${cd}` : '');
+        patchStyleVar(row.fillEl, '--bar-pct', rem === null ? '0%' : `${rem}%`);
+        patchClasses(row.fillEl, {
+          'tone-ok': tone === 'ok',
+          'tone-warn': tone === 'warn',
+          'tone-danger': tone === 'danger',
+        });
+        patchClasses(row.pctEl, {
+          'tone-ok': tone === 'ok',
+          'tone-warn': tone === 'warn',
+          'tone-danger': tone === 'danger',
+        });
+      }
+
+      if (detailsExpanded) {
+        detailsQuotaWidget.refs.update({ data, minuteTick });
+      }
+    }
+
+    onCleanup(() => {
+      detailsQuotaWidget.destroy();
+    });
+
+    return {
+      el: rootEl,
+      refs: {
+        update,
+        expandBtn,
+        heroPctEl,
+        forecastEl,
+        detailsWrapEl,
+        detailsQuotaWidget,
+        setExpanded: (v) => {
+          detailsExpanded = Boolean(v);
+          syncExpandState();
+        },
+        isExpanded: () => detailsExpanded,
+      },
+    };
+  },
+});
+return { BudgetWidget };
+})();
+
+// --- src/features/workers/LiveWorkersWidget.js ---
+const { extractWorkerAlerts, LiveWorkersWidget } = (() => {
+/**
+ * @fileoverview AGY Pulse v0.2 Unified Live Activity & Swarm Workers Card (`LiveWorkersWidget.js`).
+ * Collapses to a single quiet status line when idle; expands cleanly when tasks or
+ * Swarm subagent workers are running, surfacing inline `step_spike` (>=25 steps),
+ * `stalled` (>=180s silent while running), and estimated cost pills.
+ */
+
+
+const STEP_SPIKE_THRESHOLD = 25;
+const STALLED_IDLE_MS = 180_000;
+
+function extractWorkerAlerts(data, nowMs = Date.now()) {
+  const alerts = [];
+  const seen = new Set();
+  const runningConvs = Array.isArray(data?.runningConversations) ? data.runningConversations : [];
+  const activeAgents = Array.isArray(data?.activeConversation?.agents)
+    ? data.activeConversation.agents
+    : [];
+
+  const inspectWorker = (w) => {
+    if (!w || typeof w !== 'object' || w.isMain) return;
+    const id = String(w.cascadeId || w.agentCascadeId || w.agentId || '').trim();
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+
+    const stepCount = Number(w.stepCount || 0);
+    const isRunning = Boolean(w.isRunning ?? w.running);
+    const lastTs = Number(
+      w.lastActivityMs || w.lastModifiedMs || w.lastStepAtMs || w.liveActivity?.updatedAtMs || 0
+    );
+    const idleMs = lastTs > 0 ? Math.max(0, nowMs - lastTs) : 0;
+    const costUsd = Number(w.sessionCostUsd ?? w.costUsd ?? w.estimatedCostUsd ?? 0);
+    const role = String(
+      w.customRole || w.agentCustomRole || w.role || w.agentLabel || w.agentBadge || w.title || 'Worker'
+    );
+
+    const flags = [];
+    if (stepCount >= STEP_SPIKE_THRESHOLD) flags.push('step_spike');
+    if (isRunning && lastTs > 0 && idleMs >= STALLED_IDLE_MS) flags.push('stalled');
+
+    if (flags.length > 0 || isRunning) {
+      alerts.push({
+        id,
+        role,
+        stepCount,
+        isRunning,
+        costUsd: Number.isFinite(costUsd) && costUsd > 0 ? costUsd : null,
+        flags,
+      });
+    }
+  };
+
+  for (const agent of activeAgents) inspectWorker(agent);
+  for (const rc of runningConvs) {
+    if (Array.isArray(rc?.subagents)) {
+      for (const sub of rc.subagents) inspectWorker(sub);
+    }
+  }
+  return alerts;
+}
+
+const LiveWorkersWidget = defineComponent({
+  name: 'LiveWorkersWidget',
+  setup({ props, onCleanup }) {
+    const idleDotEl = h('span', { className: 'live-quiet-dot', 'aria-hidden': 'true' });
+    const idleTextEl = h('span', { className: 'live-quiet-text', text: t('liveWorkers.idleLine') });
+    const quietStripEl = h('section', { className: 'panel live-quiet-strip', 'data-widget': 'live' }, [
+      idleDotEl,
+      idleTextEl,
+    ]);
+
+    const alertStripEl = h('div', { className: 'live-worker-alerts', hidden: true });
+    const innerActivity = LiveActivityWidget({
+      interactive: props.interactive !== false,
+      isVisibleFn: props.isVisibleFn,
+      preview: Boolean(props.preview),
+      getCtxAgentId: props.getCtxAgentId,
+    });
+
+    const activeWrapEl = h('div', { className: 'live-workers-active-wrap', hidden: true }, [
+      alertStripEl,
+      innerActivity.el,
+    ]);
+
+    const rootEl = h('div', { className: 'live-workers-host' }, [quietStripEl, activeWrapEl]);
+
+    function renderAlertPills(workers) {
+      while (alertStripEl.firstChild) alertStripEl.removeChild(alertStripEl.firstChild);
+      const flagged = workers.filter((w) => w.flags.length > 0 || (w.isRunning && w.costUsd));
+      if (flagged.length === 0) {
+        patchAttr(alertStripEl, 'hidden', true);
+        return;
+      }
+      patchAttr(alertStripEl, 'hidden', false);
+      for (const w of flagged.slice(0, 6)) {
+        const pills = [];
+        if (w.flags.includes('step_spike')) {
+          pills.push(
+            h('span', {
+              className: 'worker-pill is-warn',
+              text: t('liveWorkers.stepSpike', { count: w.stepCount }),
+            })
+          );
+        }
+        if (w.flags.includes('stalled')) {
+          pills.push(
+            h('span', {
+              className: 'worker-pill is-danger',
+              text: t('liveWorkers.stalled'),
+            })
+          );
+        }
+        if (w.costUsd !== null) {
+          pills.push(
+            h('span', {
+              className: 'worker-pill is-cost',
+              text: formatUsd(w.costUsd),
+            })
+          );
+        }
+        alertStripEl.appendChild(
+          h('div', { className: 'worker-alert-row' }, [
+            createSvgIcon('pulse', { size: 11 }),
+            h('span', { className: 'worker-alert-role', text: w.role }),
+            ...pills,
+          ])
+        );
+      }
+    }
+
+    function update({ data = null, minuteTick = undefined } = {}) {
+      const runningConvs = Array.isArray(data?.runningConversations) ? data.runningConversations : [];
+      const activeRunning = Boolean(
+        data?.activeConversation?.isRunning || data?.activeConversation?.aggregated?.isRunning
+      );
+      const workers = extractWorkerAlerts(data);
+      const hasActivity = runningConvs.length > 0 || activeRunning || workers.length > 0;
+
+      patchAttr(quietStripEl, 'hidden', hasActivity);
+      patchAttr(activeWrapEl, 'hidden', !hasActivity);
+      patchClasses(rootEl, { 'is-idle': !hasActivity, 'is-active': hasActivity });
+
+      if (!hasActivity) {
+        patchText(idleTextEl, t('liveWorkers.idleLine'));
+        innerActivity.refs.pauseTicker?.();
+        return;
+      }
+
+      renderAlertPills(workers);
+      innerActivity.refs.update({ data, minuteTick });
+    }
+
+    onCleanup(() => {
+      innerActivity.destroy();
+    });
+
+    return {
+      el: rootEl,
+      refs: {
+        update,
+        quietStripEl,
+        activeWrapEl,
+        alertStripEl,
+        innerActivity,
+        pauseTicker: () => innerActivity.refs.pauseTicker?.(),
+        resumeTicker: () => innerActivity.refs.resumeTicker?.(),
+      },
+    };
+  },
+});
+return { extractWorkerAlerts, LiveWorkersWidget };
+})();
+
+// --- src/features/feed/LocalFeedWidget.js ---
+const { LocalFeedWidget } = (() => {
+/**
+ * @fileoverview Optional Declarative Local Feed Strip (`LocalFeedWidget.js`).
+ * Renders ONLY when `~/.config/agy-pulse/local/feeds.json` is configured and
+ * `/api/local-feeds` returns enabled feeds. Displays a clean single-line status
+ * strip per feed with freshness dot, top summary item, badge count, and optional safe link.
+ */
+
+
+function isSafeHttpUrl(url) {
+  if (typeof url !== 'string' || !url.trim()) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+const LocalFeedWidget = defineComponent({
+  name: 'LocalFeedWidget',
+  setup() {
+    const listEl = h('div', { className: 'local-feed-list' });
+    const rootEl = h(
+      'section',
+      { className: 'panel local-feed-card', 'data-widget': 'local_feed', hidden: true },
+      [listEl]
+    );
+
+    let lastSig = '';
+
+    function update({ localFeeds = null } = {}) {
+      const enabled = Boolean(localFeeds?.enabled);
+      const feeds = Array.isArray(localFeeds?.feeds) ? localFeeds.feeds : [];
+      if (!enabled || feeds.length === 0) {
+        patchAttr(rootEl, 'hidden', true);
+        lastSig = '';
+        return;
+      }
+
+      patchAttr(rootEl, 'hidden', false);
+      const sig = JSON.stringify(feeds);
+      if (sig === lastSig) return;
+      lastSig = sig;
+
+      while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+
+      for (const feed of feeds) {
+        const dotEl = h('span', { className: 'local-feed-dot', 'aria-hidden': 'true' });
+        patchClasses(dotEl, {
+          'is-fresh': Boolean(feed.ok && feed.isFreshToday),
+          'is-stale': Boolean(feed.ok && !feed.isFreshToday),
+          'is-error': !feed.ok,
+        });
+
+        const topItem = Array.isArray(feed.items) && feed.items.length > 0 ? feed.items[0] : null;
+        const summaryText = !feed.ok
+          ? t('localFeed.unavailable')
+          : typeof topItem === 'string'
+            ? topItem
+            : topItem?.title || t('localFeed.empty');
+
+        const children = [
+          dotEl,
+          h('span', { className: 'local-feed-title', text: String(feed.title || feed.id || 'Feed') }),
+          h('span', { className: 'local-feed-summary', text: String(summaryText) }),
+        ];
+
+        if (Number(feed.badgeCount) > 0) {
+          children.push(
+            h('span', { className: 'local-feed-badge', text: String(feed.badgeCount) })
+          );
+        }
+
+        if (isSafeHttpUrl(feed.linkUrl)) {
+          children.push(
+            h(
+              'a',
+              {
+                className: 'local-feed-link',
+                href: feed.linkUrl,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              },
+              [h('span', { text: feed.linkLabel || t('localFeed.open') }), createSvgIcon('chevron-right', { size: 11 })]
+            )
+          );
+        }
+
+        listEl.appendChild(h('div', { className: 'local-feed-row' }, children));
+      }
+    }
+
+    return {
+      el: rootEl,
+      refs: {
+        update,
+        listEl,
+      },
+    };
+  },
+});
+return { LocalFeedWidget };
+})();
+
 // --- src/registries/widgetRegistry.js ---
 const { OVERVIEW_WIDGET_KEYS, OVERVIEW_WIDGET_REGISTRY, getOverviewModuleOptions, createDynamicWidgetHost } = (() => {
 // Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
@@ -23979,7 +23975,7 @@ const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
     key: 'budget',
     labelKey: 'module.quotas',
     create: ({ mode }) =>
-      QuotaPoolsWidget({
+      BudgetWidget({
         compactHover: mode === 'hover',
       }),
   },
@@ -24005,12 +24001,17 @@ const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
     key: 'live',
     labelKey: 'module.live_tasks',
     create: ({ mode, isVisibleFn, preview, getCtxAgentId }) =>
-      LiveActivityWidget({
+      LiveWorkersWidget({
         interactive: mode !== 'hover',
         isVisibleFn,
         preview,
         getCtxAgentId,
       }),
+  },
+  local_feed: {
+    key: 'local_feed',
+    labelKey: 'module.local_feed',
+    create: () => LocalFeedWidget({}),
   },
 });
 
@@ -28668,9 +28669,9 @@ return { ThemeColorPicker };
 const { SettingsGeneralTab } = (() => {
 // Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Preferences Tab 1: `SettingsGeneralTab.js` ("常规").
- * Manages UI Language (`zh-CN` / `en-US` / `auto`), Theme Accent (`host` + 6 swatches),
- * Panel Font Scale (`sm` / `md` / `lg` / `xl`), and read-only local catalog/version info.
+ * @fileoverview Preferences Tab 1: `SettingsGeneralTab.js` ("General" / "常规").
+ * Manages UI Language, Theme Accent, 7-step Panel Zoom (`panelZoom`),
+ * Density (`comfortable` | `compact`), and Quota Thresholds (`warnPct`, `dangerPct`).
  */
 
 
@@ -28682,13 +28683,18 @@ function getLanguageOptions() {
   ];
 }
 
-function getFontScaleOptions() {
+function getDensityOptions() {
   return [
-    { value: 'sm', label: t('settings.gen.fontSm') },
-    { value: 'md', label: t('settings.gen.fontMd') },
-    { value: 'lg', label: t('settings.gen.fontLg') },
-    { value: 'xl', label: t('settings.gen.fontXl') },
+    { value: 'comfortable', label: t('settings.gen.densityComfortable') },
+    { value: 'compact', label: t('settings.gen.densityCompact') },
   ];
+}
+
+function getZoomOptions() {
+  return PANEL_ZOOM_STEPS.map((z) => ({
+    value: String(z),
+    label: `${Math.round(z * 100)}%`,
+  }));
 }
 
 const SettingsGeneralTab = defineComponent({
@@ -28696,9 +28702,10 @@ const SettingsGeneralTab = defineComponent({
   setup({ props, onCleanup }) {
     let draftLanguage = 'auto';
     let draftThemeAccent = 'host';
-    let draftFontScale = 'md';
+    let draftPanelZoom = 1.0;
+    let draftDensity = 'comfortable';
+    let draftThresholds = { ...DEFAULT_QUOTA_THRESHOLDS };
     let latestSettings = null;
-    let latestCloudStatus = null;
     let appearanceTimer = null;
     let appearanceSaveSeq = 0;
 
@@ -28722,17 +28729,28 @@ const SettingsGeneralTab = defineComponent({
       }
     }
 
+    async function persistGeneralPatch(patch) {
+      const saveToken = ++appearanceSaveSeq;
+      showAppearanceFeedback(t('settings.saving'), 0);
+      try {
+        await saveSettingsPatch(patch);
+        if (saveToken === appearanceSaveSeq) {
+          showAppearanceFeedback(t('settings.saved'), 1500);
+        }
+        props.onLayoutChange?.();
+      } catch {
+        if (latestSettings) renderSettings(latestSettings);
+        if (saveToken === appearanceSaveSeq) {
+          showAppearanceFeedback(t('settings.saveFailed'), 2500);
+        }
+      }
+    }
+
     const appearanceTitleEl = h('span', { text: t('settings.gen.appearanceTitle') });
     const langLabelEl = h('span', { className: 'form-label', text: t('settings.gen.language') });
-    const accentLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.gen.themeAccent'),
-    });
-    const fontLabelEl = h('span', { className: 'form-label', text: t('settings.gen.fontScale') });
-    const fontHintEl = h('span', {
-      className: 'settings-hint-text',
-      text: t('settings.gen.fontHint'),
-    });
+    const accentLabelEl = h('span', { className: 'form-label', text: t('settings.gen.themeAccent') });
+    const zoomLabelEl = h('span', { className: 'form-label', text: t('settings.gen.panelZoom') });
+    const densityLabelEl = h('span', { className: 'form-label', text: t('settings.gen.density') });
 
     const languageSwitch = SegmentedControl({
       ariaLabel: t('settings.gen.language'),
@@ -28743,19 +28761,7 @@ const SettingsGeneralTab = defineComponent({
         draftLanguage = nextLang;
         setI18nLanguage(nextLang);
         languageSwitch.setValue(nextLang);
-        const saveToken = ++appearanceSaveSeq;
-        showAppearanceFeedback(t('settings.saving'), 0);
-        try {
-          await saveSettingsPatch({ language: nextLang });
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saved'), 1500);
-          }
-        } catch {
-          if (latestSettings) renderSettings(latestSettings);
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saveFailed'), 2500);
-          }
-        }
+        await persistGeneralPatch({ language: nextLang });
       },
     });
 
@@ -28765,44 +28771,37 @@ const SettingsGeneralTab = defineComponent({
         const nextAccent = normalizeClientThemeAccent(val);
         draftThemeAccent = nextAccent;
         themeColorPicker.refs.setValue(nextAccent);
-        const saveToken = ++appearanceSaveSeq;
-        showAppearanceFeedback(t('settings.saving'), 0);
-        try {
-          await saveSettingsPatch({ themeAccent: nextAccent });
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saved'), 1500);
-          }
-        } catch {
-          if (latestSettings) renderSettings(latestSettings);
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saveFailed'), 2500);
-          }
-        }
+        await persistGeneralPatch({ themeAccent: nextAccent });
       },
     });
 
-    const fontScaleSwitch = SegmentedControl({
-      ariaLabel: t('settings.gen.fontScale'),
-      modelValue: draftFontScale,
-      options: getFontScaleOptions(),
+    const panelZoomSwitch = SegmentedControl({
+      ariaLabel: t('settings.gen.panelZoom'),
+      modelValue: String(draftPanelZoom),
+      options: getZoomOptions(),
       onUpdateModelValue: async (val) => {
-        const nextScale = normalizeClientFontScale(val);
-        draftFontScale = nextScale;
-        fontScaleSwitch.setValue(nextScale);
-        const saveToken = ++appearanceSaveSeq;
-        showAppearanceFeedback(t('settings.saving'), 0);
-        try {
-          await saveSettingsPatch({ fontScale: nextScale });
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saved'), 1500);
-          }
-          props.onLayoutChange?.();
-        } catch {
-          if (latestSettings) renderSettings(latestSettings);
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saveFailed'), 2500);
-          }
+        const nextZoom = normalizePanelZoom(Number(val));
+        draftPanelZoom = nextZoom;
+        panelZoomSwitch.setValue(String(nextZoom));
+        if (typeof document !== 'undefined' && document.documentElement) {
+          applyAppearanceToRoot(document.documentElement, { ...(latestSettings || {}), panelZoom: nextZoom });
         }
+        await persistGeneralPatch({ panelZoom: nextZoom });
+      },
+    });
+
+    const densitySwitch = SegmentedControl({
+      ariaLabel: t('settings.gen.density'),
+      modelValue: draftDensity,
+      options: getDensityOptions(),
+      onUpdateModelValue: async (val) => {
+        const nextDensity = normalizeDensity(val);
+        draftDensity = nextDensity;
+        densitySwitch.setValue(nextDensity);
+        if (typeof document !== 'undefined' && document.documentElement) {
+          applyAppearanceToRoot(document.documentElement, { ...(latestSettings || {}), density: nextDensity });
+        }
+        await persistGeneralPatch({ density: nextDensity });
       },
     });
 
@@ -28816,43 +28815,69 @@ const SettingsGeneralTab = defineComponent({
       ]),
       h('div', { className: 'form-row' }, [langLabelEl, languageSwitch.el]),
       h('div', { className: 'form-row' }, [accentLabelEl, themeColorPicker.el]),
-      h('div', { className: 'form-row' }, [fontLabelEl, fontScaleSwitch.el, fontHintEl]),
+      h('div', { className: 'form-row' }, [zoomLabelEl, panelZoomSwitch.el]),
+      h('div', { className: 'form-row' }, [densityLabelEl, densitySwitch.el]),
     ]);
 
-    const infoTitleEl = h('span', { text: t('settings.gen.updateTitle') });
-    const pricingCellLabelEl = h('span', {
-      className: 'cell-label',
-      text: t('settings.gen.pricingLabel'),
-    });
-    const versionCellLabelEl = h('span', {
-      className: 'cell-label',
-      text: t('settings.gen.versionLabel'),
-    });
-    const pricingCountVal = h('strong', { className: 'cell-value', text: '—' });
-    const pricingSyncSub = h('span', { className: 'cell-sub', text: t('settings.gen.srcLocal') });
-    const versionVal = h('strong', { className: 'cell-value', text: 'v0.2.0' });
-    const versionSub = h('span', { className: 'cell-sub', text: 'AGY Pulse · Local-only (GPL-3.0)' });
+    // --- Card 2: Quota Thresholds ---
+    const thresholdsTitleEl = h('span', { text: t('settings.gen.thresholdsTitle') });
+    const warnLabelEl = h('span', { className: 'form-label', text: t('settings.gen.warnPct') });
+    const dangerLabelEl = h('span', { className: 'form-label', text: t('settings.gen.dangerPct') });
 
-    const infoPanel = h('section', { className: 'panel' }, [
+    const warnInput = CustomNumberInput({
+      modelValue: draftThresholds.warnPct,
+      min: 5,
+      max: 80,
+      step: 5,
+      ariaLabel: t('settings.gen.warnPct'),
+      onUpdateModelValue: async (val) => {
+        draftThresholds = normalizeQuotaThresholds({ ...draftThresholds, warnPct: Number(val) });
+        warnInput.setProps({ modelValue: draftThresholds.warnPct });
+        dangerInput.setProps({ modelValue: draftThresholds.dangerPct });
+        await persistGeneralPatch({ quotaThresholds: draftThresholds });
+      },
+    });
+
+    const dangerInput = CustomNumberInput({
+      modelValue: draftThresholds.dangerPct,
+      min: 1,
+      max: 50,
+      step: 5,
+      ariaLabel: t('settings.gen.dangerPct'),
+      onUpdateModelValue: async (val) => {
+        draftThresholds = normalizeQuotaThresholds({ ...draftThresholds, dangerPct: Number(val) });
+        warnInput.setProps({ modelValue: draftThresholds.warnPct });
+        dangerInput.setProps({ modelValue: draftThresholds.dangerPct });
+        await persistGeneralPatch({ quotaThresholds: draftThresholds });
+      },
+    });
+
+    const thresholdsPanel = h('section', { className: 'panel' }, [
       h('div', { className: 'panel-header' }, [
         h('span', { className: 'panel-title' }, [
           createSvgIcon('bolt', { size: 13 }),
-          infoTitleEl,
+          thresholdsTitleEl,
         ]),
       ]),
-      h('div', { className: 'dual-grid' }, [
-        h('div', { className: 'matrix-cell' }, [
-          pricingCellLabelEl,
-          pricingCountVal,
-          pricingSyncSub,
+      h('div', { className: 'settings-inline-row' }, [
+        warnLabelEl,
+        h('span', { className: 'settings-number-wrap' }, [
+          warnInput.el,
+          h('span', { className: 'settings-number-unit', text: '%' }),
         ]),
-        h('div', { className: 'matrix-cell' }, [versionCellLabelEl, versionVal, versionSub]),
+      ]),
+      h('div', { className: 'settings-inline-row' }, [
+        dangerLabelEl,
+        h('span', { className: 'settings-number-wrap' }, [
+          dangerInput.el,
+          h('span', { className: 'settings-number-unit', text: '%' }),
+        ]),
       ]),
     ]);
 
     const rootEl = h('div', { className: 'settings-tab-stack' }, [
       appearancePanel,
-      infoPanel,
+      thresholdsPanel,
     ]);
 
     function renderSettings(settings) {
@@ -28860,60 +28885,40 @@ const SettingsGeneralTab = defineComponent({
       latestSettings = settings;
       draftLanguage = normalizeI18nLanguage(settings.language);
       draftThemeAccent = normalizeClientThemeAccent(settings.themeAccent);
-      draftFontScale = normalizeClientFontScale(settings.fontScale);
+      draftPanelZoom = normalizePanelZoom(settings.panelZoom);
+      draftDensity = normalizeDensity(settings.density);
+      draftThresholds = normalizeQuotaThresholds(settings.quotaThresholds);
 
-      languageSwitch.setProps({
-        modelValue: draftLanguage,
-        options: getLanguageOptions(),
-      });
+      languageSwitch.setProps({ modelValue: draftLanguage, options: getLanguageOptions() });
       themeColorPicker.refs.setValue(draftThemeAccent);
-      fontScaleSwitch.setProps({
-        modelValue: draftFontScale,
-        options: getFontScaleOptions(),
-      });
-    }
-
-    function renderCloudStatus(cs) {
-      if (!cs) return;
-      latestCloudStatus = cs;
-      patchText(pricingCountVal, t('settings.gen.modelCount', { count: cs.modelCount || 0 }));
-      const dateStr = cs.catalogUpdatedAt ? String(cs.catalogUpdatedAt).slice(0, 10) : '';
-      patchText(
-        pricingSyncSub,
-        dateStr ? `${t('settings.gen.srcLocal')} · ${dateStr}` : t('settings.gen.srcLocal')
-      );
-      const curVer = cs.currentPluginVersion || '0.2.0';
-      patchText(versionVal, `v${curVer}`);
+      panelZoomSwitch.setProps({ modelValue: String(draftPanelZoom), options: getZoomOptions() });
+      densitySwitch.setProps({ modelValue: draftDensity, options: getDensityOptions() });
+      warnInput.setProps({ modelValue: draftThresholds.warnPct });
+      dangerInput.setProps({ modelValue: draftThresholds.dangerPct });
     }
 
     function refreshLabels() {
       patchText(appearanceTitleEl, t('settings.gen.appearanceTitle'));
       patchText(langLabelEl, t('settings.gen.language'));
       patchText(accentLabelEl, t('settings.gen.themeAccent'));
-      patchText(fontLabelEl, t('settings.gen.fontScale'));
-      patchText(fontHintEl, t('settings.gen.fontHint'));
-      patchText(infoTitleEl, t('settings.gen.updateTitle'));
-      patchText(pricingCellLabelEl, t('settings.gen.pricingLabel'));
-      patchText(versionCellLabelEl, t('settings.gen.versionLabel'));
-      languageSwitch.setProps({
-        modelValue: draftLanguage,
-        options: getLanguageOptions(),
-      });
+      patchText(zoomLabelEl, t('settings.gen.panelZoom'));
+      patchText(densityLabelEl, t('settings.gen.density'));
+      patchText(thresholdsTitleEl, t('settings.gen.thresholdsTitle'));
+      patchText(warnLabelEl, t('settings.gen.warnPct'));
+      patchText(dangerLabelEl, t('settings.gen.dangerPct'));
+      languageSwitch.setProps({ modelValue: draftLanguage, options: getLanguageOptions() });
       themeColorPicker.refs.refreshLabels();
-      fontScaleSwitch.setProps({
-        modelValue: draftFontScale,
-        options: getFontScaleOptions(),
-      });
-      if (latestCloudStatus) {
-        renderCloudStatus(latestCloudStatus);
-      }
+      densitySwitch.setProps({ modelValue: draftDensity, options: getDensityOptions() });
     }
 
     onCleanup(() => {
       if (appearanceTimer) clearTimeout(appearanceTimer);
       languageSwitch.destroy();
       themeColorPicker.destroy();
-      fontScaleSwitch.destroy();
+      panelZoomSwitch.destroy();
+      densitySwitch.destroy();
+      warnInput.destroy();
+      dangerInput.destroy();
     });
 
     return {
@@ -28921,9 +28926,11 @@ const SettingsGeneralTab = defineComponent({
       refs: {
         languageSwitch,
         themeColorPicker,
-        fontScaleSwitch,
+        panelZoomSwitch,
+        densitySwitch,
+        warnInput,
+        dangerInput,
         renderSettings,
-        renderCloudStatus,
         refreshLabels,
       },
     };
@@ -28941,16 +28948,6 @@ const { SettingsStructureTab } = (() => {
  * and drag-and-drop reordering. Overlay/CDP mount & hover controls are removed.
  */
 
-
-const STRUCTURE_THIRD_TABS = Object.freeze([
-  { key: 'overview', icon: 'pulse', labelKey: 'settings.str.tabOverview' },
-  { key: 'steps', icon: 'table', labelKey: 'settings.str.tabSteps' },
-]);
-
-function normalizeStructureTabKey(raw) {
-  const k = String(raw || '').trim();
-  return k === 'steps' ? 'steps' : 'overview';
-}
 
 function getContextAgentModeOptions() {
   return [
@@ -28970,7 +28967,6 @@ function isSameList(a, b) {
 const SettingsStructureTab = defineComponent({
   name: 'SettingsStructureTab',
   setup({ props, onCleanup }) {
-    let activeThirdTab = normalizeStructureTabKey(uiStore.getState().settingsStructureTab);
     let draftContextAgentMode = DEFAULT_CLIENT_CONTEXT_AGENT_MODE;
     let draftOverviewModules = [...DEFAULT_CLIENT_OVERVIEW_MODULES];
     let draftOverviewMetrics = [...DEFAULT_CLIENT_OVERVIEW_METRICS];
@@ -28983,9 +28979,12 @@ const SettingsStructureTab = defineComponent({
     let draftStepColumns = [...DEFAULT_CLIENT_STEP_COLUMNS];
     let latestSettings = null;
 
-    function isStructureVisible() {
+    function isLayoutVisible() {
       const st = uiStore.getState();
-      return getVisibleMonitorView(st) === 'settings' && st.settingsSubTab === 'structure';
+      return (
+        getVisibleMonitorView(st) === 'settings' &&
+        (st.settingsSubTab === 'layout' || st.settingsSubTab === 'structure')
+      );
     }
 
     function buildDraftTelemetry() {
@@ -29015,79 +29014,13 @@ const SettingsStructureTab = defineComponent({
       }
     }
 
-    const thirdNavBtnMap = new Map();
-    const thirdNavBtns = STRUCTURE_THIRD_TABS.map((item) => {
-      const labelEl = h('span', {
-        className: 'structure-thirdnav-label',
-        text: t(item.labelKey),
-      });
-      const btn = h(
-        'button',
-        {
-          type: 'button',
-          className: `structure-thirdnav-btn${item.key === activeThirdTab ? ' is-active' : ''}`,
-          role: 'tab',
-          'aria-selected': item.key === activeThirdTab ? 'true' : 'false',
-          'data-structure-tab': item.key,
-          onClick: () => {
-            applyActiveThirdTab(item.key);
-            if (uiStore.getState().settingsStructureTab !== item.key) {
-              uiStore.setState({ settingsStructureTab: item.key });
-            }
-          },
-          onKeydown: (e) => {
-            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-              e.preventDefault();
-              const curIdx = Math.max(
-                0,
-                STRUCTURE_THIRD_TABS.findIndex((it) => it.key === item.key)
-              );
-              const delta = e.key === 'ArrowRight' ? 1 : -1;
-              const nextIdx =
-                (curIdx + delta + STRUCTURE_THIRD_TABS.length) % STRUCTURE_THIRD_TABS.length;
-              const nextItem = STRUCTURE_THIRD_TABS[nextIdx];
-              if (nextItem) {
-                applyActiveThirdTab(nextItem.key);
-                if (uiStore.getState().settingsStructureTab !== nextItem.key) {
-                  uiStore.setState({ settingsStructureTab: nextItem.key });
-                }
-                thirdNavBtnMap.get(nextItem.key)?.btn?.focus?.();
-              }
-            }
-          },
-        },
-        [createSvgIcon(item.icon, { size: 12 }), labelEl]
-      );
-      thirdNavBtnMap.set(item.key, { btn, labelEl, labelKey: item.labelKey });
-      return btn;
-    });
-
-    const thirdNavGlider = h('div', { className: 'thirdnav-glider', 'aria-hidden': 'true' });
-    const thirdNavBar = h(
-      'div',
-      {
-        className: 'settings-thirdnav-bar',
-        role: 'tablist',
-        'aria-label': t('settings.str.thirdTabAria'),
-      },
-      [thirdNavGlider, ...thirdNavBtns]
-    );
-    patchStyleVar(
-      thirdNavBar,
-      '--active-third-index',
-      Math.max(
-        0,
-        STRUCTURE_THIRD_TABS.findIndex((it) => it.key === activeThirdTab)
-      )
-    );
-
-    // --- Pane 1: Overview Layout (`overview`) ---
+    // --- Section 1: Overview Layout ---
     const overviewPreviewContainerEl = h('div', { className: 'overview-modules-host is-preview' });
     const overviewPreviewHost = createDynamicWidgetHost({
       containerEl: overviewPreviewContainerEl,
       mode: 'overview',
       preview: true,
-      isVisibleFn: () => isStructureVisible() && activeThirdTab === 'overview',
+      isVisibleFn: () => isLayoutVisible(),
       initialModuleKeys: [],
     });
     const overviewPreviewCanvas = h('div', { className: 'structure-preview-canvas' }, [
@@ -29213,7 +29146,7 @@ const SettingsStructureTab = defineComponent({
     });
 
     function refreshOverviewPreview() {
-      if (!isStructureVisible() || activeThirdTab !== 'overview') return;
+      if (!isLayoutVisible()) return;
       overviewPreviewHost.update({
         moduleKeys: draftOverviewModules,
         data: buildDraftTelemetry(),
@@ -29475,7 +29408,7 @@ const SettingsStructureTab = defineComponent({
     });
 
     function refreshStepsPreview() {
-      if (!isStructureVisible() || activeThirdTab !== 'steps') return;
+      if (!isLayoutVisible()) return;
       const mockData = buildDraftTelemetry();
       const mockSteps = mockData.activeConversation?.recentSteps || [];
       const previewCols =
@@ -29542,41 +29475,19 @@ const SettingsStructureTab = defineComponent({
     }
 
     function syncPreviewTickers() {
-      const visible = isStructureVisible();
-      if (visible && activeThirdTab === 'overview') {
+      const visible = isLayoutVisible();
+      if (visible) {
         overviewPreviewHost.resumeTickers();
       } else {
         overviewPreviewHost.pauseTickers();
-      }
-      if (!visible || activeThirdTab !== 'steps') {
         stepTablePreview.refs.hideTurnTip();
       }
     }
 
     function refreshActivePreview() {
-      if (!isStructureVisible()) return;
-      if (activeThirdTab === 'overview') refreshOverviewPreview();
-      else if (activeThirdTab === 'steps') refreshStepsPreview();
-    }
-
-    function applyActiveThirdTab(nextRawTab) {
-      const nextTab = normalizeStructureTabKey(nextRawTab);
-      activeThirdTab = nextTab;
-      const activeIdx = Math.max(
-        0,
-        STRUCTURE_THIRD_TABS.findIndex((it) => it.key === nextTab)
-      );
-      patchStyleVar(thirdNavBar, '--active-third-index', activeIdx);
-      for (const [key, entry] of thirdNavBtnMap.entries()) {
-        const isActive = key === nextTab;
-        patchClasses(entry.btn, { 'is-active': isActive });
-        patchAttr(entry.btn, 'aria-selected', isActive ? 'true' : 'false');
-      }
-      patchAttr(overviewSection.el, 'hidden', nextTab !== 'overview');
-      patchAttr(stepsSection.el, 'hidden', nextTab !== 'steps');
-      refreshActivePreview();
-      syncPreviewTickers();
-      props.onLayoutChange?.();
+      if (!isLayoutVisible()) return;
+      refreshOverviewPreview();
+      refreshStepsPreview();
     }
 
     const rootEl = h('div', { className: 'settings-tab-stack' }, [
@@ -29605,11 +29516,6 @@ const SettingsStructureTab = defineComponent({
     }
 
     function refreshLabels() {
-      patchAttr(thirdNavBar, 'aria-label', t('settings.str.thirdTabAria'));
-      for (const entry of thirdNavBtnMap.values()) {
-        patchText(entry.labelEl, t(entry.labelKey));
-      }
-
       patchText(contextAgentModeLabelEl, t('settings.str.contextAgentModeLabel'));
       overviewSection.refs.setTitle(t('settings.str.overviewSection'));
       overviewSection.refs.setResetLabel(t('settings.resetBtn'));
@@ -29634,32 +29540,28 @@ const SettingsStructureTab = defineComponent({
       syncStepsSectionMeta();
     }
 
-    let wasStructureVisible = isStructureVisible();
+    let wasLayoutVisible = isLayoutVisible();
     const unsubUi = uiStore.subscribe(
       (st) => ({
         activeView: getVisibleMonitorView(st),
         settingsSubTab: st.settingsSubTab,
-        settingsStructureTab: st.settingsStructureTab,
       }),
       (slice) => {
         const nowVisible =
-          slice.activeView === 'settings' && slice.settingsSubTab === 'structure';
-        const enteredStructure = nowVisible && !wasStructureVisible;
-        wasStructureVisible = nowVisible;
-        if (normalizeStructureTabKey(slice.settingsStructureTab) !== activeThirdTab) {
-          applyActiveThirdTab(slice.settingsStructureTab);
-        } else {
-          if (enteredStructure) {
-            refreshActivePreview();
-          }
-          syncPreviewTickers();
+          slice.activeView === 'settings' &&
+          (slice.settingsSubTab === 'layout' || slice.settingsSubTab === 'structure');
+        const enteredLayout = nowVisible && !wasLayoutVisible;
+        wasLayoutVisible = nowVisible;
+        if (enteredLayout) {
+          refreshActivePreview();
         }
+        syncPreviewTickers();
       }
     );
 
     syncOverviewSectionMeta();
     syncStepsSectionMeta();
-    applyActiveThirdTab(activeThirdTab);
+    syncPreviewTickers();
 
     onCleanup(() => {
       unsubUi();
@@ -29680,7 +29582,6 @@ const SettingsStructureTab = defineComponent({
     return {
       el: rootEl,
       refs: {
-        thirdNavBar,
         overviewPreviewHost,
         stepTablePreview,
         contextAgentModeToggle,
@@ -29697,7 +29598,6 @@ const SettingsStructureTab = defineComponent({
         renderSettings,
         refreshLabels,
         refreshActivePreview,
-        setActiveThirdTab: applyActiveThirdTab,
       },
     };
   },
@@ -29705,15 +29605,22 @@ const SettingsStructureTab = defineComponent({
 return { SettingsStructureTab };
 })();
 
-// --- src/views/settings/SettingsOtherTab.js ---
-const { SettingsOtherTab } = (() => {
-// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
+// --- src/views/settings/SettingsDataTab.js ---
+const { SettingsDataTab } = (() => {
 /**
- * @fileoverview Preferences Tab 3: `SettingsOtherTab.js` ("其他").
- * Houses Model Identifier Formatting, Quota Reservation Log,
- * Local Trajectory Cache Rebuild, JSON Backup/Import, and Factory Preference Reset.
+ * @fileoverview Preferences Tab 3: `SettingsDataTab.js` ("Data" / "数据").
+ * Consolidates Weekly Budget Mode & Limits, Local Trajectory Cache Rebuild,
+ * Portable JSON Settings Backup/Import, and Quota Reservation tracking/log export.
  */
 
+
+function getWeeklyModeOptions() {
+  return [
+    { value: 'auto', label: t('settings.data.weeklyAuto') },
+    { value: 'custom_tokens', label: t('settings.data.weeklyTokens') },
+    { value: 'custom_cost', label: t('settings.data.weeklyCost') },
+  ];
+}
 
 function formatQuotaReservationLogForClipboard(snapshot) {
   const safe = snapshot && typeof snapshot === 'object' ? snapshot : {};
@@ -29730,6 +29637,411 @@ function formatQuotaReservationLogForClipboard(snapshot) {
     '}',
   ].join('\n');
 }
+
+const SettingsDataTab = defineComponent({
+  name: 'SettingsDataTab',
+  setup({ onCleanup }) {
+    let latestSettings = null;
+    let draftWeeklyMode = 'auto';
+    let draftWeeklyTokensM = 50;
+    let draftWeeklyCostUsd = 50;
+    let draftExperimentalQuotaReservation = true;
+    let statusTimer = null;
+    let isRebuilding = false;
+    let isImportingSettings = false;
+    let isExportingReserveLog = false;
+
+    const statusMsg = h('span', { className: 'text-muted settings-panel-status', text: '' });
+
+    function showFeedback(text, autoClearMs = 2400) {
+      if (statusTimer) {
+        clearTimeout(statusTimer);
+        statusTimer = null;
+      }
+      patchText(statusMsg, text);
+      if (text && autoClearMs > 0) {
+        statusTimer = setTimeout(() => {
+          statusTimer = null;
+          patchText(statusMsg, '');
+        }, autoClearMs);
+      }
+    }
+
+    // --- Card 1: Weekly Budget Mode & Limits ---
+    const budgetTitleEl = h('span', { text: t('settings.data.budgetTitle') });
+    const weeklyModeLabelEl = h('span', { className: 'form-label', text: t('settings.data.weeklyMode') });
+    const weeklyTokensLabelEl = h('span', { className: 'form-label', text: t('settings.data.weeklyTokenLimit') });
+    const weeklyCostLabelEl = h('span', { className: 'form-label', text: t('settings.data.weeklyCostLimit') });
+
+    const weeklyModeSwitch = SegmentedControl({
+      ariaLabel: t('settings.data.weeklyMode'),
+      modelValue: draftWeeklyMode,
+      options: getWeeklyModeOptions(),
+      onUpdateModelValue: async (val) => {
+        draftWeeklyMode = normalizeWeeklyLimitMode(val);
+        syncWeeklyRows();
+        showFeedback(t('settings.saving'), 0);
+        try {
+          await saveSettingsPatch({ weeklyLimitMode: draftWeeklyMode });
+          showFeedback(t('settings.saved'), 1500);
+        } catch {
+          if (latestSettings) renderSettings(latestSettings);
+          showFeedback(t('settings.saveFailed'), 2500);
+        }
+      },
+    });
+
+    const weeklyTokensInput = CustomNumberInput({
+      modelValue: draftWeeklyTokensM,
+      min: 1,
+      max: 10000,
+      step: 5,
+      ariaLabel: t('settings.data.weeklyTokenLimit'),
+      onUpdateModelValue: async (val) => {
+        const m = Math.max(1, Number(val) || 50);
+        draftWeeklyTokensM = m;
+        showFeedback(t('settings.saving'), 0);
+        try {
+          await saveSettingsPatch({ weeklyTokenBudget: Math.round(m * 1_000_000) });
+          showFeedback(t('settings.saved'), 1500);
+        } catch {
+          showFeedback(t('settings.saveFailed'), 2500);
+        }
+      },
+    });
+
+    const weeklyCostInput = CustomNumberInput({
+      modelValue: draftWeeklyCostUsd,
+      min: 1,
+      max: 10000,
+      step: 5,
+      ariaLabel: t('settings.data.weeklyCostLimit'),
+      onUpdateModelValue: async (val) => {
+        const usd = Math.max(1, Number(val) || 50);
+        draftWeeklyCostUsd = usd;
+        showFeedback(t('settings.saving'), 0);
+        try {
+          await saveSettingsPatch({ weeklyCostBudget: usd });
+          showFeedback(t('settings.saved'), 1500);
+        } catch {
+          showFeedback(t('settings.saveFailed'), 2500);
+        }
+      },
+    });
+
+    const weeklyTokensRow = h('div', { className: 'settings-inline-row', hidden: true }, [
+      weeklyTokensLabelEl,
+      h('span', { className: 'settings-number-wrap' }, [
+        weeklyTokensInput.el,
+        h('span', { className: 'settings-number-unit', text: 'M' }),
+      ]),
+    ]);
+    const weeklyCostRow = h('div', { className: 'settings-inline-row', hidden: true }, [
+      weeklyCostLabelEl,
+      h('span', { className: 'settings-number-wrap' }, [
+        weeklyCostInput.el,
+        h('span', { className: 'settings-number-unit', text: 'USD' }),
+      ]),
+    ]);
+
+    function syncWeeklyRows() {
+      weeklyModeSwitch.setProps({ modelValue: draftWeeklyMode, options: getWeeklyModeOptions() });
+      patchAttr(weeklyTokensRow, 'hidden', draftWeeklyMode !== 'custom_tokens');
+      patchAttr(weeklyCostRow, 'hidden', draftWeeklyMode !== 'custom_cost');
+    }
+
+    const budgetPanel = h('section', { className: 'panel' }, [
+      h('div', { className: 'panel-header' }, [
+        h('span', { className: 'panel-title' }, [createSvgIcon('bolt', { size: 13 }), budgetTitleEl]),
+        statusMsg,
+      ]),
+      h('div', { className: 'form-row' }, [weeklyModeLabelEl, weeklyModeSwitch.el]),
+      weeklyTokensRow,
+      weeklyCostRow,
+    ]);
+
+    // --- Card 2: Cache & Backup ---
+    const maintTitleEl = h('span', { text: t('settings.oth.maintTitle') });
+    const cacheLabelEl = h('span', { className: 'settings-action-title', text: t('settings.oth.cacheLabel') });
+    const cacheDescEl = h('span', { className: 'settings-action-desc', text: t('settings.oth.cacheDesc') });
+    const rebuildBtnText = h('span', { text: t('settings.oth.rebuildBtn') });
+    const rebuildCacheBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn-secondary',
+        onClick: async () => {
+          if (isRebuilding) return;
+          isRebuilding = true;
+          patchAttr(rebuildCacheBtn, 'disabled', true);
+          patchText(rebuildBtnText, t('settings.oth.rebuildingBtn'));
+          showFeedback(t('settings.oth.rebuildingBtn'), 0);
+          try {
+            const res = await rebuildTrajectoryCache();
+            showFeedback(res?.ok !== false ? t('settings.oth.rebuildDone') : t('settings.oth.rebuildFailed'), 2800);
+          } catch {
+            showFeedback(t('settings.oth.rebuildFailed'), 3000);
+          } finally {
+            isRebuilding = false;
+            patchAttr(rebuildCacheBtn, 'disabled', false);
+            patchText(rebuildBtnText, t('settings.oth.rebuildBtn'));
+          }
+        },
+      },
+      [createSvgIcon('refresh', { size: 12 }), rebuildBtnText]
+    );
+
+    const backupLabelEl = h('span', { className: 'settings-action-title', text: t('settings.oth.backupLabel') });
+    const backupDescEl = h('span', { className: 'settings-action-desc', text: t('settings.oth.backupDesc') });
+    const exportJsonBtnText = h('span', { text: t('settings.oth.exportJsonBtn') });
+    const importJsonBtnText = h('span', { text: t('settings.oth.importJsonBtn') });
+
+    async function applyImportedSettingsText(rawText) {
+      const parsed = parseImportedSettingsJson(rawText);
+      if (!parsed.ok) {
+        showFeedback(t('settings.oth.importInvalid'), 3200);
+        return false;
+      }
+      isImportingSettings = true;
+      patchAttr(importJsonBtn, 'disabled', true);
+      showFeedback(t('settings.saving'), 0);
+      try {
+        await saveSettingsPatch(parsed.patch);
+        if (parsed.patch.language) setI18nLanguage(parsed.patch.language);
+        showFeedback(t('settings.oth.importDone', { count: parsed.appliedCount }), 2800);
+        return true;
+      } catch {
+        showFeedback(t('settings.saveFailed'), 2800);
+        return false;
+      } finally {
+        isImportingSettings = false;
+        patchAttr(importJsonBtn, 'disabled', false);
+      }
+    }
+
+    const importFileInput = h('input', {
+      type: 'file',
+      accept: '.json,application/json',
+      className: 'settings-hidden-file-input',
+      hidden: true,
+    });
+    importFileInput.addEventListener?.('change', async () => {
+      const file = importFileInput.files?.[0];
+      importFileInput.value = '';
+      if (!file || isImportingSettings) return;
+      try {
+        const text = typeof file.text === 'function' ? await file.text() : String(file.content || '');
+        await applyImportedSettingsText(text);
+      } catch {
+        showFeedback(t('settings.oth.importInvalid'), 3200);
+      }
+    });
+
+    const exportJsonBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn-secondary',
+        onClick: async () => {
+          const json = buildExportableSettingsJson(latestSettings || {});
+          const res = await exportTextFileWithFeedback(
+            'agy-pulse-settings.json',
+            json,
+            'application/json;charset=utf-8'
+          );
+          if (res?.ok) {
+            showFeedback(
+              res.filePath ? `${t('settings.oth.exportDone')} · ${res.filePath}` : t('settings.oth.exportDone'),
+              3500
+            );
+          }
+        },
+      },
+      [createSvgIcon('download', { size: 12 }), exportJsonBtnText]
+    );
+
+    const importJsonBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn-secondary',
+        onClick: () => {
+          if (!isImportingSettings) importFileInput.click?.();
+        },
+      },
+      [createSvgIcon('upload', { size: 12 }), importJsonBtnText]
+    );
+
+    const dataMaintPanel = h('section', { className: 'panel' }, [
+      h('div', { className: 'panel-header' }, [
+        h('span', { className: 'panel-title' }, [createSvgIcon('refresh', { size: 13 }), maintTitleEl]),
+      ]),
+      h('div', { className: 'settings-action-block' }, [
+        h('div', { className: 'settings-action-info' }, [cacheLabelEl, cacheDescEl]),
+        rebuildCacheBtn,
+      ]),
+      h('div', { className: 'settings-action-block' }, [
+        h('div', { className: 'settings-action-info' }, [backupLabelEl, backupDescEl]),
+        h('div', { className: 'settings-backup-actions' }, [exportJsonBtn, importJsonBtn, importFileInput]),
+      ]),
+    ]);
+
+    // --- Card 3: Quota Reservation Tracking ---
+    const expTitleEl = h('span', { text: t('settings.oth.expTitle') });
+    const quotaReserveLabelEl = h('span', { className: 'settings-action-title', text: t('settings.oth.quotaReserveLabel') });
+    const quotaReserveDescEl = h('span', { className: 'settings-action-desc', text: t('settings.oth.quotaReserveDesc') });
+    const quotaReserveLogLabelEl = h('span', { className: 'settings-action-title', text: t('settings.oth.quotaReserveLogLabel') });
+    const quotaReserveLogDescEl = h('span', { className: 'settings-action-desc', text: t('settings.oth.quotaReserveLogDesc') });
+    const exportReserveLogBtnText = h('span', { text: t('settings.oth.exportReserveLogBtn') });
+
+    const quotaReserveToggle = ToggleSwitch({
+      modelValue: 'on',
+      ariaLabelKey: 'settings.oth.quotaReserveLabel',
+      preset: 'enable',
+      onUpdateModelValue: async (val) => {
+        const nextEnabled = val === 'on';
+        draftExperimentalQuotaReservation = nextEnabled;
+        quotaReserveToggle.setProps({ modelValue: nextEnabled ? 'on' : 'off' });
+        showFeedback(t('settings.saving'), 0);
+        try {
+          await saveSettingsPatch({ experimentalQuotaReservation: nextEnabled });
+          showFeedback(t('settings.saved'), 1500);
+        } catch {
+          if (latestSettings) renderSettings(latestSettings);
+          showFeedback(t('settings.saveFailed'), 2500);
+        }
+      },
+    });
+
+    const exportReserveLogBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'btn-secondary',
+        onClick: async () => {
+          if (isExportingReserveLog) return;
+          isExportingReserveLog = true;
+          patchAttr(exportReserveLogBtn, 'disabled', true);
+          try {
+            const snapshot = await fetchQuotaReservationLog();
+            const text = formatQuotaReservationLogForClipboard(snapshot);
+            const count = Array.isArray(snapshot?.events) ? snapshot.events.length : 0;
+            const msg = count > 0
+              ? t('settings.oth.exportReserveLogCopied', { count })
+              : t('settings.oth.exportReserveLogEmpty');
+            const ok = await copyTextWithFeedback(text, msg);
+            showFeedback(ok ? msg : t('settings.oth.exportReserveLogFailed'), 2800);
+          } catch {
+            showFeedback(t('settings.oth.exportReserveLogFailed'), 2800);
+          } finally {
+            isExportingReserveLog = false;
+            patchAttr(exportReserveLogBtn, 'disabled', false);
+          }
+        },
+      },
+      [createSvgIcon('copy', { size: 12 }), exportReserveLogBtnText]
+    );
+
+    const expBadgeEl = h('span', { className: 'settings-experimental-badge', text: t('settings.oth.expBadge') });
+    const reservationPanel = h('section', { className: 'panel' }, [
+      h('div', { className: 'panel-header' }, [
+        h('span', { className: 'panel-title' }, [createSvgIcon('pulse', { size: 13 }), expTitleEl]),
+        expBadgeEl,
+      ]),
+      h('div', { className: 'settings-action-block' }, [
+        h('div', { className: 'settings-action-info' }, [quotaReserveLabelEl, quotaReserveDescEl]),
+        quotaReserveToggle.el,
+      ]),
+      h('div', { className: 'settings-action-block' }, [
+        h('div', { className: 'settings-action-info' }, [quotaReserveLogLabelEl, quotaReserveLogDescEl]),
+        exportReserveLogBtn,
+      ]),
+    ]);
+
+    const rootEl = h('div', { className: 'settings-tab-stack' }, [
+      budgetPanel,
+      dataMaintPanel,
+      reservationPanel,
+    ]);
+
+    function renderSettings(settings) {
+      if (!settings) return;
+      latestSettings = settings;
+      draftWeeklyMode = normalizeWeeklyLimitMode(settings.weeklyLimitMode);
+      draftWeeklyTokensM = Math.max(1, Math.round(Number(settings.weeklyTokenBudget || 50_000_000) / 1_000_000));
+      draftWeeklyCostUsd = Math.max(1, Number(settings.weeklyCostBudget || 50));
+      draftExperimentalQuotaReservation = normalizeClientExperimentalQuotaReservation(
+        settings.experimentalQuotaReservation
+      );
+      weeklyTokensInput.setProps({ modelValue: draftWeeklyTokensM });
+      weeklyCostInput.setProps({ modelValue: draftWeeklyCostUsd });
+      quotaReserveToggle.setProps({ modelValue: draftExperimentalQuotaReservation ? 'on' : 'off' });
+      syncWeeklyRows();
+    }
+
+    function refreshLabels() {
+      patchText(budgetTitleEl, t('settings.data.budgetTitle'));
+      patchText(weeklyModeLabelEl, t('settings.data.weeklyMode'));
+      patchText(weeklyTokensLabelEl, t('settings.data.weeklyTokenLimit'));
+      patchText(weeklyCostLabelEl, t('settings.data.weeklyCostLimit'));
+      patchText(maintTitleEl, t('settings.oth.maintTitle'));
+      patchText(cacheLabelEl, t('settings.oth.cacheLabel'));
+      patchText(cacheDescEl, t('settings.oth.cacheDesc'));
+      if (!isRebuilding) patchText(rebuildBtnText, t('settings.oth.rebuildBtn'));
+      patchText(backupLabelEl, t('settings.oth.backupLabel'));
+      patchText(backupDescEl, t('settings.oth.backupDesc'));
+      patchText(exportJsonBtnText, t('settings.oth.exportJsonBtn'));
+      patchText(importJsonBtnText, t('settings.oth.importJsonBtn'));
+      patchText(expTitleEl, t('settings.oth.expTitle'));
+      patchText(expBadgeEl, t('settings.oth.expBadge'));
+      patchText(quotaReserveLabelEl, t('settings.oth.quotaReserveLabel'));
+      patchText(quotaReserveDescEl, t('settings.oth.quotaReserveDesc'));
+      patchText(quotaReserveLogLabelEl, t('settings.oth.quotaReserveLogLabel'));
+      patchText(quotaReserveLogDescEl, t('settings.oth.quotaReserveLogDesc'));
+      patchText(exportReserveLogBtnText, t('settings.oth.exportReserveLogBtn'));
+      syncWeeklyRows();
+    }
+
+    onCleanup(() => {
+      if (statusTimer) clearTimeout(statusTimer);
+      weeklyModeSwitch.destroy();
+      weeklyTokensInput.destroy();
+      weeklyCostInput.destroy();
+      quotaReserveToggle.destroy();
+    });
+
+    return {
+      el: rootEl,
+      refs: {
+        weeklyModeSwitch,
+        weeklyTokensInput,
+        weeklyCostInput,
+        quotaReserveToggle,
+        exportReserveLogBtn,
+        rebuildCacheBtn,
+        exportJsonBtn,
+        importJsonBtn,
+        importFileInput,
+        applyImportedSettingsText,
+        renderSettings,
+        refreshLabels,
+      },
+    };
+  },
+});
+return { SettingsDataTab };
+})();
+
+// --- src/views/settings/SettingsOtherTab.js ---
+const { SettingsOtherTab } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
+/**
+ * @fileoverview Preferences Tab 4: `SettingsOtherTab.js` ("Advanced" / "高级").
+ * Houses collapsible disclosure panels for Model Identifier Formatting,
+ * Standalone Port, Local Overlay Diagnostics, Read-Only CLI `--print` hint,
+ * Bundled Catalog/Version info, and Two-Step Factory Reset.
+ */
+
 
 function getStepModelDisplayOptions() {
   return [
@@ -29751,84 +30063,17 @@ const SettingsOtherTab = defineComponent({
   setup({ onCleanup }) {
     let draftModelDisplayMode = 'short';
     let draftOrchestratorIdMode = 'compact';
-    let draftExperimentalQuotaReservation = true;
+    let draftStandalonePort = 0;
     let latestSettings = null;
-    let modelTimer = null;
-    let expTimer = null;
-    let maintTimer = null;
+    let latestCloudStatus = null;
     let resetConfirmTimer = null;
     let resetConfirmArmed = false;
-    let isRebuilding = false;
     let isResetting = false;
 
-    const modelStatusText = h('span', {
-      className: 'text-muted',
-      style: 'font-size: var(--fs-md);',
-      text: '',
-    });
-    const expStatusText = h('span', {
-      className: 'text-muted',
-      style: 'font-size: var(--fs-md);',
-      text: '',
-    });
-    const maintStatusText = h('span', {
-      className: 'text-muted settings-panel-status',
-      text: '',
-    });
-
-    function showExpFeedback(text, autoClearMs = 1500) {
-      if (expTimer) {
-        clearTimeout(expTimer);
-        expTimer = null;
-      }
-      patchText(expStatusText, text);
-      if (text && autoClearMs > 0) {
-        expTimer = setTimeout(() => {
-          expTimer = null;
-          patchText(expStatusText, '');
-        }, autoClearMs);
-      }
-    }
-
-    function showModelFeedback(text, autoClearMs = 1500) {
-      if (modelTimer) {
-        clearTimeout(modelTimer);
-        modelTimer = null;
-      }
-      patchText(modelStatusText, text);
-      if (text && autoClearMs > 0) {
-        modelTimer = setTimeout(() => {
-          modelTimer = null;
-          patchText(modelStatusText, '');
-        }, autoClearMs);
-      }
-    }
-
-    function showMaintFeedback(text, autoClearMs = 2500) {
-      if (maintTimer) {
-        clearTimeout(maintTimer);
-        maintTimer = null;
-      }
-      patchText(maintStatusText, text);
-      patchAttr(maintStatusText, 'title', text || null);
-      if (text && autoClearMs > 0) {
-        maintTimer = setTimeout(() => {
-          maintTimer = null;
-          patchText(maintStatusText, '');
-          patchAttr(maintStatusText, 'title', null);
-        }, autoClearMs);
-      }
-    }
-
-    const modelCardTitleEl = h('span', { text: t('settings.oth.modelTitle') });
-    const modelFormatLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.oth.modelFormat'),
-    });
-    const orchFormatLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.oth.orchFormat'),
-    });
+    // --- Section 1: Model Identifiers & Standalone Port (collapsed by default) ---
+    const modelFormatLabelEl = h('span', { className: 'form-label', text: t('settings.oth.modelFormat') });
+    const orchFormatLabelEl = h('span', { className: 'form-label', text: t('settings.oth.orchFormat') });
+    const standalonePortLabelEl = h('span', { className: 'form-label', text: t('settings.adv.standalonePort') });
 
     const stepModelSelect = CustomSelect({
       modelValue: 'short',
@@ -29838,16 +30083,13 @@ const SettingsOtherTab = defineComponent({
         const nextMode = normalizeClientModelDisplayMode(val);
         draftModelDisplayMode = nextMode;
         stepModelSelect.setValue(nextMode);
-        showModelFeedback(t('settings.saving'), 0);
+        modelSection.refs.showStatus(t('settings.saving'), 0);
         try {
-          await saveSettingsPatch({
-            modelDisplayMode: nextMode,
-            showUpstreamModel: nextMode !== 'short',
-          });
-          showModelFeedback(t('settings.saved'), 1500);
+          await saveSettingsPatch({ modelDisplayMode: nextMode, showUpstreamModel: nextMode !== 'short' });
+          modelSection.refs.showStatus(t('settings.saved'), 1500);
         } catch {
           if (latestSettings) renderSettings(latestSettings);
-          showModelFeedback(t('settings.saveFailed'), 2500);
+          modelSection.refs.showStatus(t('settings.saveFailed'), 2500);
         }
       },
     });
@@ -29860,183 +30102,89 @@ const SettingsOtherTab = defineComponent({
         const nextMode = normalizeClientOrchestratorIdMode(val);
         draftOrchestratorIdMode = nextMode;
         orchestratorIdSelect.setValue(nextMode);
-        showModelFeedback(t('settings.saving'), 0);
+        modelSection.refs.showStatus(t('settings.saving'), 0);
         try {
           await saveSettingsPatch({ orchestratorIdMode: nextMode });
-          showModelFeedback(t('settings.saved'), 1500);
+          modelSection.refs.showStatus(t('settings.saved'), 1500);
         } catch {
           if (latestSettings) renderSettings(latestSettings);
-          showModelFeedback(t('settings.saveFailed'), 2500);
+          modelSection.refs.showStatus(t('settings.saveFailed'), 2500);
         }
       },
     });
 
-    const modelPanel = h('section', { className: 'panel' }, [
-      h('div', { className: 'panel-header' }, [
-        h('span', { className: 'panel-title' }, [
-          createSvgIcon('sliders', { size: 13 }),
-          modelCardTitleEl,
-        ]),
-        modelStatusText,
-      ]),
-      h('div', { className: 'form-row' }, [modelFormatLabelEl, stepModelSelect.el]),
-      h('div', { className: 'form-row' }, [orchFormatLabelEl, orchestratorIdSelect.el]),
-    ]);
-
-    const expTitleEl = h('span', { text: t('settings.oth.expTitle') });
-    const quotaReserveLabelEl = h('span', {
-      className: 'settings-action-title',
-      text: t('settings.oth.quotaReserveLabel'),
-    });
-    const quotaReserveBadgeEl = h('span', {
-      className: 'settings-experimental-badge',
-      text: t('settings.oth.expBadge'),
-    });
-    const quotaReserveDescEl = h('span', {
-      className: 'settings-action-desc',
-      text: t('settings.oth.quotaReserveDesc'),
-    });
-    const quotaReserveLogLabelEl = h('span', {
-      className: 'settings-action-title',
-      text: t('settings.oth.quotaReserveLogLabel'),
-    });
-    const quotaReserveLogDescEl = h('span', {
-      className: 'settings-action-desc',
-      text: t('settings.oth.quotaReserveLogDesc'),
-    });
-    const exportReserveLogBtnText = h('span', {
-      text: t('settings.oth.exportReserveLogBtn'),
-    });
-    let isExportingReserveLog = false;
-
-    const exportReserveLogBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary',
-        onClick: async () => {
-          if (isExportingReserveLog) return;
-          isExportingReserveLog = true;
-          patchAttr(exportReserveLogBtn, 'disabled', true);
-          try {
-            const snapshot = await fetchQuotaReservationLog();
-            const text = formatQuotaReservationLogForClipboard(snapshot);
-            const count = Array.isArray(snapshot?.events) ? snapshot.events.length : 0;
-            const successMsg =
-              count > 0
-                ? t('settings.oth.exportReserveLogCopied', { count })
-                : t('settings.oth.exportReserveLogEmpty');
-            const ok = await copyTextWithFeedback(text, successMsg);
-            showExpFeedback(ok ? successMsg : t('settings.oth.exportReserveLogFailed'), 2800);
-          } catch {
-            showExpFeedback(t('settings.oth.exportReserveLogFailed'), 2800);
-          } finally {
-            isExportingReserveLog = false;
-            patchAttr(exportReserveLogBtn, 'disabled', false);
-          }
-        },
-      },
-      [createSvgIcon('copy', { size: 12 }), exportReserveLogBtnText]
-    );
-
-    const quotaReserveToggle = ToggleSwitch({
-      modelValue: 'on',
-      ariaLabelKey: 'settings.oth.quotaReserveLabel',
-      preset: 'enable',
+    const standalonePortInput = CustomNumberInput({
+      modelValue: draftStandalonePort,
+      min: 0,
+      max: 65535,
+      step: 1,
+      ariaLabel: t('settings.adv.standalonePort'),
       onUpdateModelValue: async (val) => {
-        const nextEnabled = val === 'on';
-        draftExperimentalQuotaReservation = nextEnabled;
-        quotaReserveToggle.setProps({
-          modelValue: nextEnabled ? 'on' : 'off',
-        });
-        showExpFeedback(t('settings.saving'), 0);
+        const num = Number(val);
+        draftStandalonePort = Number.isInteger(num) && num >= 1024 && num <= 65535 ? num : 0;
+        modelSection.refs.showStatus(t('settings.saving'), 0);
         try {
-          await saveSettingsPatch({ experimentalQuotaReservation: nextEnabled });
-          showExpFeedback(t('settings.saved'), 1500);
+          await saveSettingsPatch({ standalonePort: draftStandalonePort });
+          modelSection.refs.showStatus(t('settings.saved'), 1500);
         } catch {
-          if (latestSettings) renderSettings(latestSettings);
-          showExpFeedback(t('settings.saveFailed'), 2500);
+          modelSection.refs.showStatus(t('settings.saveFailed'), 2500);
         }
       },
     });
 
-    const experimentalPanel = h('section', { className: 'panel' }, [
-      h('div', { className: 'panel-header' }, [
-        h('span', { className: 'panel-title' }, [
-          createSvgIcon('pulse', { size: 13 }),
-          expTitleEl,
-        ]),
-        expStatusText,
-      ]),
-      h('div', { className: 'settings-action-block' }, [
-        h('div', { className: 'settings-action-info' }, [
-          h('div', { className: 'settings-experimental-label-group' }, [
-            quotaReserveLabelEl,
-            quotaReserveBadgeEl,
-          ]),
-          quotaReserveDescEl,
-        ]),
-        quotaReserveToggle.el,
-      ]),
-      h('div', { className: 'settings-action-block' }, [
-        h('div', { className: 'settings-action-info' }, [
-          quotaReserveLogLabelEl,
-          quotaReserveLogDescEl,
-        ]),
-        exportReserveLogBtn,
-      ]),
-    ]);
-
-    const maintTitleEl = h('span', { text: t('settings.oth.maintTitle') });
-    const cacheLabelEl = h('span', {
-      className: 'settings-action-title',
-      text: t('settings.oth.cacheLabel'),
-    });
-    const cacheDescEl = h('span', {
-      className: 'settings-action-desc',
-      text: t('settings.oth.cacheDesc'),
+    const modelSection = CollapsibleSection({
+      collapsible: true,
+      defaultOpen: false,
+      icon: 'sliders',
+      title: t('settings.oth.modelTitle'),
+      children: [
+        h('div', { className: 'form-row' }, [modelFormatLabelEl, stepModelSelect.el]),
+        h('div', { className: 'form-row' }, [orchFormatLabelEl, orchestratorIdSelect.el]),
+        h('div', { className: 'settings-inline-row' }, [standalonePortLabelEl, standalonePortInput.el]),
+      ],
     });
 
-    const rebuildBtnText = h('span', { text: t('settings.oth.rebuildBtn') });
-    const rebuildCacheBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary',
-        onClick: async () => {
-          if (isRebuilding) return;
-          isRebuilding = true;
-          patchAttr(rebuildCacheBtn, 'disabled', true);
-          patchText(rebuildBtnText, t('settings.oth.rebuildingBtn'));
-          showMaintFeedback(t('settings.oth.rebuildingBtn'), 0);
-          try {
-            const res = await rebuildTrajectoryCache();
-            if (res?.ok !== false) {
-              showMaintFeedback(t('settings.oth.rebuildDone'), 2800);
-            } else {
-              showMaintFeedback(t('settings.oth.rebuildFailed'), 3000);
-            }
-          } catch {
-            showMaintFeedback(t('settings.oth.rebuildFailed'), 3000);
-          } finally {
-            isRebuilding = false;
-            patchAttr(rebuildCacheBtn, 'disabled', false);
-            patchText(rebuildBtnText, t('settings.oth.rebuildBtn'));
-          }
-        },
+    // --- Section 2: Local Overlay Diagnostics & CLI --print Hint (collapsed by default) ---
+    const overlayDiagTextEl = h('p', {
+      className: 'settings-hint-text',
+      text: t('settings.adv.overlayInactive'),
+    });
+    const cliPrintHintEl = h('code', {
+      className: 'settings-hint-text',
+      text: 'node sidecars/panel/cli-statusline.mjs --print',
+    });
+    const refreshDiagBtn = h('button', {
+      type: 'button',
+      className: 'btn-secondary',
+      text: t('settings.adv.checkOverlayBtn'),
+      onClick: async () => {
+        const diag = await fetchOverlayDiagnostics();
+        renderOverlayDiag(diag);
       },
-      [createSvgIcon('refresh', { size: 12 }), rebuildBtnText]
-    );
-
-    const resetLabelEl = h('span', {
-      className: 'settings-action-title',
-      text: t('settings.oth.resetLabel'),
-    });
-    const resetDescEl = h('span', {
-      className: 'settings-action-desc',
-      text: t('settings.oth.resetDesc'),
     });
 
+    const overlaySection = CollapsibleSection({
+      collapsible: true,
+      defaultOpen: false,
+      icon: 'layers',
+      title: t('settings.adv.overlayTitle'),
+      children: [
+        overlayDiagTextEl,
+        h('div', { className: 'form-row' }, [
+          h('span', { className: 'form-label', text: t('settings.adv.cliHintLabel') }),
+          cliPrintHintEl,
+        ]),
+        refreshDiagBtn,
+      ],
+    });
+
+    // --- Section 3: Version, Bundled Catalog & Two-Step Reset (collapsed by default) ---
+    const versionInfoEl = h('p', {
+      className: 'settings-hint-text',
+      text: 'AGY Pulse v0.2.0 · GPL-3.0 · Local-only (zero outbound calls)',
+    });
+    const resetLabelEl = h('span', { className: 'settings-action-title', text: t('settings.oth.resetLabel') });
+    const resetDescEl = h('span', { className: 'settings-action-desc', text: t('settings.oth.resetDesc') });
     const resetBtnText = h('span', { text: t('settings.oth.resetAllBtn') });
 
     function disarmResetConfirm() {
@@ -30046,9 +30194,7 @@ const SettingsOtherTab = defineComponent({
         resetConfirmTimer = null;
       }
       patchClasses(resetAllBtn, { 'btn-danger-confirm': false });
-      if (!isResetting) {
-        patchText(resetBtnText, t('settings.oth.resetAllBtn'));
-      }
+      if (!isResetting) patchText(resetBtnText, t('settings.oth.resetAllBtn'));
     }
 
     const resetAllBtn = h(
@@ -30063,23 +30209,20 @@ const SettingsOtherTab = defineComponent({
             patchClasses(resetAllBtn, { 'btn-danger-confirm': true });
             patchText(resetBtnText, t('settings.oth.resetConfirmBtn'));
             if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
-            resetConfirmTimer = setTimeout(() => {
-              disarmResetConfirm();
-            }, 3000);
+            resetConfirmTimer = setTimeout(disarmResetConfirm, 3000);
             return;
           }
-
           disarmResetConfirm();
           isResetting = true;
           patchAttr(resetAllBtn, 'disabled', true);
           patchText(resetBtnText, t('settings.oth.resettingBtn'));
-          showMaintFeedback(t('settings.oth.resettingBtn'), 0);
+          aboutSection.refs.showStatus(t('settings.oth.resettingBtn'), 0);
           try {
             const res = await resetAllSettings();
             setI18nLanguage(res?.settings?.language || 'auto');
-            showMaintFeedback(t('settings.oth.resetAllDone'), 2800);
+            aboutSection.refs.showStatus(t('settings.oth.resetAllDone'), 2800);
           } catch {
-            showMaintFeedback(t('settings.saveFailed'), 2800);
+            aboutSection.refs.showStatus(t('settings.saveFailed'), 2800);
           } finally {
             isResetting = false;
             patchAttr(resetAllBtn, 'disabled', false);
@@ -30090,211 +30233,95 @@ const SettingsOtherTab = defineComponent({
       [resetBtnText]
     );
 
-    const backupLabelEl = h('span', {
-      className: 'settings-action-title',
-      text: t('settings.oth.backupLabel'),
-    });
-    const backupDescEl = h('span', {
-      className: 'settings-action-desc',
-      text: t('settings.oth.backupDesc'),
-    });
-    const exportJsonBtnText = h('span', { text: t('settings.oth.exportJsonBtn') });
-    const importJsonBtnText = h('span', { text: t('settings.oth.importJsonBtn') });
-    let isImportingSettings = false;
-
-    async function applyImportedSettingsText(rawText) {
-      const parsed = parseImportedSettingsJson(rawText);
-      if (!parsed.ok) {
-        showMaintFeedback(t('settings.oth.importInvalid'), 3200);
-        return false;
-      }
-      isImportingSettings = true;
-      patchAttr(importJsonBtn, 'disabled', true);
-      showMaintFeedback(t('settings.saving'), 0);
-      try {
-        await saveSettingsPatch(parsed.patch);
-        if (parsed.patch.language) {
-          setI18nLanguage(parsed.patch.language);
-        }
-        showMaintFeedback(
-          t('settings.oth.importDone', { count: parsed.appliedCount }),
-          2800
-        );
-        return true;
-      } catch {
-        showMaintFeedback(t('settings.saveFailed'), 2800);
-        return false;
-      } finally {
-        isImportingSettings = false;
-        patchAttr(importJsonBtn, 'disabled', false);
-      }
-    }
-
-    const importFileInput = h('input', {
-      type: 'file',
-      accept: '.json,application/json',
-      className: 'settings-hidden-file-input',
-      hidden: true,
-    });
-    importFileInput.addEventListener?.('change', async () => {
-      const file = importFileInput.files?.[0];
-      importFileInput.value = '';
-      if (!file || isImportingSettings) return;
-      try {
-        const text =
-          typeof file.text === 'function' ? await file.text() : String(file.content || '');
-        await applyImportedSettingsText(text);
-      } catch {
-        showMaintFeedback(t('settings.oth.importInvalid'), 3200);
-      }
-    });
-
-    const exportJsonBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary',
-        onClick: async () => {
-          const json = buildExportableSettingsJson(latestSettings || {});
-          const res = await exportTextFileWithFeedback(
-            'agy-pulse-settings.json',
-            json,
-            'application/json;charset=utf-8'
-          );
-          if (res?.ok) {
-            showMaintFeedback(
-              res.filePath ? `${t('settings.oth.exportDone')} · ${res.filePath}` : t('settings.oth.exportDone'),
-              4200
-            );
-          }
-        },
-      },
-      [createSvgIcon('download', { size: 12 }), exportJsonBtnText]
-    );
-
-    const importJsonBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary',
-        onClick: () => {
-          if (isImportingSettings) return;
-          importFileInput.click?.();
-        },
-      },
-      [createSvgIcon('upload', { size: 12 }), importJsonBtnText]
-    );
-
-    const backupActionsWrap = h('div', { className: 'settings-backup-actions' }, [
-      exportJsonBtn,
-      importJsonBtn,
-      importFileInput,
-    ]);
-
-    const maintPanel = h('section', { className: 'panel' }, [
-      h('div', { className: 'panel-header settings-panel-header' }, [
-        h('span', { className: 'panel-title' }, [
-          createSvgIcon('refresh', { size: 13 }),
-          maintTitleEl,
+    const aboutSection = CollapsibleSection({
+      collapsible: true,
+      defaultOpen: false,
+      icon: 'bolt',
+      title: t('settings.adv.aboutTitle'),
+      children: [
+        versionInfoEl,
+        h('div', { className: 'settings-action-block' }, [
+          h('div', { className: 'settings-action-info' }, [resetLabelEl, resetDescEl]),
+          resetAllBtn,
         ]),
-        maintStatusText,
-      ]),
-      h('div', { className: 'settings-action-block' }, [
-        h('div', { className: 'settings-action-info' }, [cacheLabelEl, cacheDescEl]),
-        rebuildCacheBtn,
-      ]),
-      h('div', { className: 'settings-action-block' }, [
-        h('div', { className: 'settings-action-info' }, [resetLabelEl, resetDescEl]),
-        resetAllBtn,
-      ]),
-      h('div', { className: 'settings-action-block' }, [
-        h('div', { className: 'settings-action-info' }, [backupLabelEl, backupDescEl]),
-        backupActionsWrap,
-      ]),
-    ]);
+      ],
+    });
 
     const rootEl = h('div', { className: 'settings-tab-stack' }, [
-      modelPanel,
-      experimentalPanel,
-      maintPanel,
+      modelSection.el,
+      overlaySection.el,
+      aboutSection.el,
     ]);
 
-    function renderSettings(settings) {
+    function renderOverlayDiag(diag) {
+      if (!diag || !diag.active) {
+        patchText(overlayDiagTextEl, t('settings.adv.overlayInactive'));
+        return;
+      }
+      const warnCount = Array.isArray(diag.warnings) ? diag.warnings.length : 0;
+      patchText(
+        overlayDiagTextEl,
+        t('settings.adv.overlayActive', {
+          feeds: Number(diag.feedCount || 0),
+          warnings: warnCount,
+        })
+      );
+    }
+
+    function renderSettings(settings, localOverlay = null, cloudStatus = null) {
+      if (localOverlay) renderOverlayDiag(localOverlay);
+      if (cloudStatus) {
+        latestCloudStatus = cloudStatus;
+        const ver = cloudStatus.currentPluginVersion || '0.2.0';
+        const count = cloudStatus.modelCount || 0;
+        const dateStr = cloudStatus.catalogUpdatedAt ? String(cloudStatus.catalogUpdatedAt).slice(0, 10) : 'bundled';
+        patchText(versionInfoEl, `AGY Pulse v${ver} · ${count} models (${dateStr}) · GPL-3.0`);
+      }
       if (!settings) return;
       latestSettings = settings;
-      draftModelDisplayMode = normalizeClientModelDisplayMode(
-        settings.modelDisplayMode,
-        settings.showUpstreamModel
-      );
+      draftModelDisplayMode = normalizeClientModelDisplayMode(settings.modelDisplayMode, settings.showUpstreamModel);
       draftOrchestratorIdMode = normalizeClientOrchestratorIdMode(settings.orchestratorIdMode);
-      draftExperimentalQuotaReservation = normalizeClientExperimentalQuotaReservation(
-        settings.experimentalQuotaReservation
-      );
-      stepModelSelect.setProps({
-        modelValue: draftModelDisplayMode,
-        options: getStepModelDisplayOptions(),
-      });
-      orchestratorIdSelect.setProps({
-        modelValue: draftOrchestratorIdMode,
-        options: getOrchestratorIdDisplayOptions(),
-      });
-      quotaReserveToggle.setProps({
-        modelValue: draftExperimentalQuotaReservation ? 'on' : 'off',
-      });
+      draftStandalonePort = Number(settings.standalonePort || 0);
+
+      stepModelSelect.setProps({ modelValue: draftModelDisplayMode, options: getStepModelDisplayOptions() });
+      orchestratorIdSelect.setProps({ modelValue: draftOrchestratorIdMode, options: getOrchestratorIdDisplayOptions() });
+      standalonePortInput.setProps({ modelValue: draftStandalonePort });
+    }
+
+    // Back-compat helper for direct settings JSON import tests
+    async function applyImportedSettingsText(rawText) {
+      const parsed = parseImportedSettingsJson(rawText);
+      if (!parsed.ok) return false;
+      await saveSettingsPatch(parsed.patch);
+      if (parsed.patch.language) setI18nLanguage(parsed.patch.language);
+      return true;
     }
 
     function refreshLabels() {
-      patchText(modelCardTitleEl, t('settings.oth.modelTitle'));
+      modelSection.refs.setTitle(t('settings.oth.modelTitle'));
+      overlaySection.refs.setTitle(t('settings.adv.overlayTitle'));
+      aboutSection.refs.setTitle(t('settings.adv.aboutTitle'));
       patchText(modelFormatLabelEl, t('settings.oth.modelFormat'));
       patchText(orchFormatLabelEl, t('settings.oth.orchFormat'));
-      patchText(expTitleEl, t('settings.oth.expTitle'));
-      patchText(quotaReserveLabelEl, t('settings.oth.quotaReserveLabel'));
-      patchText(quotaReserveBadgeEl, t('settings.oth.expBadge'));
-      patchText(quotaReserveDescEl, t('settings.oth.quotaReserveDesc'));
-      patchText(quotaReserveLogLabelEl, t('settings.oth.quotaReserveLogLabel'));
-      patchText(quotaReserveLogDescEl, t('settings.oth.quotaReserveLogDesc'));
-      patchText(exportReserveLogBtnText, t('settings.oth.exportReserveLogBtn'));
-      quotaReserveToggle.setProps({
-        modelValue: draftExperimentalQuotaReservation ? 'on' : 'off',
-      });
-      patchText(maintTitleEl, t('settings.oth.maintTitle'));
-      patchText(backupLabelEl, t('settings.oth.backupLabel'));
-      patchText(backupDescEl, t('settings.oth.backupDesc'));
-      patchText(exportJsonBtnText, t('settings.oth.exportJsonBtn'));
-      patchText(importJsonBtnText, t('settings.oth.importJsonBtn'));
-      patchText(cacheLabelEl, t('settings.oth.cacheLabel'));
-      patchText(cacheDescEl, t('settings.oth.cacheDesc'));
+      patchText(standalonePortLabelEl, t('settings.adv.standalonePort'));
+      patchText(refreshDiagBtn, t('settings.adv.checkOverlayBtn'));
       patchText(resetLabelEl, t('settings.oth.resetLabel'));
       patchText(resetDescEl, t('settings.oth.resetDesc'));
-
-      if (!isRebuilding) {
-        patchText(rebuildBtnText, t('settings.oth.rebuildBtn'));
-      }
       if (!isResetting) {
-        patchText(
-          resetBtnText,
-          resetConfirmArmed ? t('settings.oth.resetConfirmBtn') : t('settings.oth.resetAllBtn')
-        );
+        patchText(resetBtnText, resetConfirmArmed ? t('settings.oth.resetConfirmBtn') : t('settings.oth.resetAllBtn'));
       }
-
-      stepModelSelect.setProps({
-        modelValue: draftModelDisplayMode,
-        options: getStepModelDisplayOptions(),
-      });
-      orchestratorIdSelect.setProps({
-        modelValue: draftOrchestratorIdMode,
-        options: getOrchestratorIdDisplayOptions(),
-      });
+      stepModelSelect.setProps({ modelValue: draftModelDisplayMode, options: getStepModelDisplayOptions() });
+      orchestratorIdSelect.setProps({ modelValue: draftOrchestratorIdMode, options: getOrchestratorIdDisplayOptions() });
     }
 
     onCleanup(() => {
-      if (modelTimer) clearTimeout(modelTimer);
-      if (expTimer) clearTimeout(expTimer);
-      if (maintTimer) clearTimeout(maintTimer);
       if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
       stepModelSelect.destroy();
       orchestratorIdSelect.destroy();
-      quotaReserveToggle.destroy();
+      standalonePortInput.destroy();
+      modelSection.destroy();
+      overlaySection.destroy();
+      aboutSection.destroy();
     });
 
     return {
@@ -30302,14 +30329,13 @@ const SettingsOtherTab = defineComponent({
       refs: {
         stepModelSelect,
         orchestratorIdSelect,
-        quotaReserveToggle,
-        exportReserveLogBtn,
-        rebuildCacheBtn,
+        standalonePortInput,
+        modelSection,
+        overlaySection,
+        aboutSection,
         resetAllBtn,
-        exportJsonBtn,
-        importJsonBtn,
-        importFileInput,
         applyImportedSettingsText,
+        buildExportableSettingsJson,
         renderSettings,
         refreshLabels,
       },
@@ -30403,6 +30429,59 @@ const TopSessionHeader = defineComponent({
       text: 'SSH',
     });
 
+    let currentPanelZoom = 1.0;
+
+    function applyStepZoom(nextZoom) {
+      const clamped = normalizePanelZoom(nextZoom);
+      currentPanelZoom = clamped;
+      syncZoomControls();
+      const curSettings = telemetryStore.getState().telemetry?.settings || {};
+      if (typeof document !== 'undefined' && document.documentElement) {
+        applyAppearanceToRoot(document.documentElement, { ...curSettings, panelZoom: clamped });
+      }
+      void saveSettingsPatch({ panelZoom: clamped }).catch(() => {});
+    }
+
+    function stepZoomBy(delta) {
+      const idx = Math.max(0, PANEL_ZOOM_STEPS.indexOf(normalizePanelZoom(currentPanelZoom)));
+      const nextIdx = Math.max(0, Math.min(PANEL_ZOOM_STEPS.length - 1, idx + delta));
+      applyStepZoom(PANEL_ZOOM_STEPS[nextIdx]);
+    }
+
+    const zoomOutBtn = h('button', {
+      type: 'button',
+      className: 'zoom-step-btn',
+      'aria-label': t('header.zoomOut'),
+      text: '−',
+      onClick: () => stepZoomBy(-1),
+    });
+    const zoomResetBtn = h('button', {
+      type: 'button',
+      className: 'zoom-pct-btn',
+      'aria-label': t('header.zoomReset'),
+      text: '100%',
+      onClick: () => applyStepZoom(1.0),
+    });
+    const zoomInBtn = h('button', {
+      type: 'button',
+      className: 'zoom-step-btn',
+      'aria-label': t('header.zoomIn'),
+      text: '+',
+      onClick: () => stepZoomBy(1),
+    });
+    const zoomGroupEl = h('div', { className: 'header-zoom-group', role: 'group', 'aria-label': t('header.zoomAria') }, [
+      zoomOutBtn,
+      zoomResetBtn,
+      zoomInBtn,
+    ]);
+
+    function syncZoomControls() {
+      const z = normalizePanelZoom(currentPanelZoom);
+      patchText(zoomResetBtn, `${Math.round(z * 100)}%`);
+      patchAttr(zoomOutBtn, 'disabled', z <= PANEL_ZOOM_STEPS[0]);
+      patchAttr(zoomInBtn, 'disabled', z >= PANEL_ZOOM_STEPS[PANEL_ZOOM_STEPS.length - 1]);
+    }
+
     const statusIcon = createSvgIcon('pulse', { size: 12 });
     const statusText = h('span', { text: t('header.statusLive') });
     const statusTag = h('span', { className: 'status-tag' }, [statusIcon, statusText]);
@@ -30420,7 +30499,7 @@ const TopSessionHeader = defineComponent({
 
     const headerRowEl = h('div', { className: 'session-header' }, [
       h('div', { className: 'session-left' }, [convSelect.el]),
-      h('div', { className: 'session-right' }, [sshBadge, statusTag, refreshBtn]),
+      h('div', { className: 'session-right' }, [sshBadge, zoomGroupEl, statusTag, refreshBtn]),
     ]);
 
     const headerEl = h('header', { className: 'top-session-stack' }, [headerRowEl]);
@@ -30502,6 +30581,14 @@ const TopSessionHeader = defineComponent({
       if (!uiSt.monitorVisible) return;
 
       patchAttr(refreshBtn, 'aria-label', t('header.ariaRefresh'));
+      patchAttr(zoomOutBtn, 'aria-label', t('header.zoomOut'));
+      patchAttr(zoomResetBtn, 'aria-label', t('header.zoomReset'));
+      patchAttr(zoomInBtn, 'aria-label', t('header.zoomIn'));
+      patchAttr(zoomGroupEl, 'aria-label', t('header.zoomAria'));
+      if (telemetry?.settings?.panelZoom !== undefined) {
+        currentPanelZoom = normalizePanelZoom(telemetry.settings.panelZoom);
+      }
+      syncZoomControls();
 
       const ep = telemetry?.endpoint;
       const isRemoteEndpoint = Boolean(ep?.isRemote);
@@ -30690,7 +30777,7 @@ const TopSessionHeader = defineComponent({
 
     return {
       el: headerEl,
-      refs: { convSelect, statusTag, refreshBtn },
+      refs: { convSelect, statusTag, refreshBtn, zoomOutBtn, zoomResetBtn, zoomInBtn, zoomGroupEl },
     };
   },
 });
@@ -30699,24 +30786,82 @@ return { TopSessionHeader };
 
 // --- src/views/LiveOverviewView.js ---
 const { LiveOverviewView } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview View 1: Decoupled `LiveOverviewView.js` (实时监控视图).
- * Acts as a lightweight host container delegating all telemetry cards
- * (`metrics`, `context`, `quotas`, `live_tasks`) to `widgetRegistry.js` (`a` calls `b`),
- * allowing users to freely reorder or remove any module down to 1 item.
+ * Hosts the crisp 4-card overview (`budget`, `metrics`, `context`, `live`) plus
+ * optional `local_feed`, a collapsible top Data Sources status strip, an `As of HH:MM`
+ * freshness pill (zero card opacity dimming), and a one-time dismissible migration banner.
  */
 
 
 
+function formatAsOfClock(tsMs) {
+  const num = Number(tsMs);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  const d = new Date(num);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 const LiveOverviewView = defineComponent({
   name: 'LiveOverviewView',
   setup({ onCleanup }) {
-    const overviewInner = h('div', {
-      className: 'overview-modules-host',
+    let sourcesExpanded = false;
+
+    const statusSummaryEl = h('span', { className: 'sources-strip-summary', text: '' });
+    const asOfPillEl = h('span', { className: 'sources-asof-pill', hidden: true, text: '' });
+    const sourcesDetailsEl = h('div', { className: 'sources-strip-details', hidden: true });
+    const sourcesToggleBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'sources-strip-btn',
+        'aria-expanded': 'false',
+        onClick: () => {
+          sourcesExpanded = !sourcesExpanded;
+          patchAttr(sourcesToggleBtn, 'aria-expanded', sourcesExpanded ? 'true' : 'false');
+          patchAttr(sourcesDetailsEl, 'hidden', !sourcesExpanded);
+          viewScrollbar.refresh();
+        },
+      },
+      [statusSummaryEl, asOfPillEl]
+    );
+    const sourcesStripEl = h('div', { className: 'sources-status-strip', hidden: true }, [
+      sourcesToggleBtn,
+      sourcesDetailsEl,
+    ]);
+
+    const noticeTextEl = h('span', {
+      className: 'layout-notice-text',
+      text: t('overview.layoutPreservedNotice'),
     });
+    const noticeDismissBtn = h('button', {
+      type: 'button',
+      className: 'btn-secondary layout-notice-dismiss',
+      text: t('overview.layoutPreservedDismiss'),
+      onClick: () => {
+        patchAttr(layoutNoticeEl, 'hidden', true);
+        void saveSettingsPatch({ layoutNoticeDismissed: true, layoutPreservedNoticeDismissed: true }).catch(() => {});
+      },
+    });
+    const layoutNoticeEl = h('div', { className: 'layout-preserved-banner', hidden: true }, [
+      noticeTextEl,
+      noticeDismissBtn,
+    ]);
+
+    const widgetsHostEl = h('div', { className: 'overview-widgets-list' });
+    const localFeedWidget = LocalFeedWidget({});
+
+    const overviewInner = h('div', { className: 'overview-modules-host' }, [
+      sourcesStripEl,
+      layoutNoticeEl,
+      widgetsHostEl,
+      localFeedWidget.el,
+    ]);
 
     const widgetHost = createDynamicWidgetHost({
-      containerEl: overviewInner,
+      containerEl: widgetsHostEl,
       mode: 'overview',
       isVisibleFn: () => getVisibleMonitorView() === 'overview',
       initialModuleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
@@ -30730,6 +30875,7 @@ const LiveOverviewView = defineComponent({
     let latestData = null;
     let isDirty = false;
     let countdownTickTimer = null;
+    let feedsFetchStarted = false;
 
     function stopCountdownTicker() {
       if (countdownTickTimer) {
@@ -30752,8 +30898,49 @@ const LiveOverviewView = defineComponent({
       }
     }
 
+    function renderSourcesStrip(data) {
+      const src = data?.sources;
+      if (!src) {
+        patchAttr(sourcesStripEl, 'hidden', true);
+        return;
+      }
+      patchAttr(sourcesStripEl, 'hidden', false);
+      const lsOk = src.ls === 'ok' || src.ls === 'connected';
+      const cliOk = src.cliSqlite === 'ok' || src.cliSqlite === 'available';
+      const catDate = String(src.catalogDate || data?.cloudStatus?.catalogUpdatedAt || '').slice(0, 10) || 'bundled';
+      const summary = `LS ${lsOk ? '✓' : '—'} · CLI SQLite ${cliOk ? '✓' : '—'} · ${t('overview.catalogLabel')} ${catDate}`;
+      patchText(statusSummaryEl, summary);
+
+      const asOfStr = formatAsOfClock(data?.updatedAtMs || data?.timestampMs || Date.now());
+      const isDegraded = !lsOk;
+      patchAttr(asOfPillEl, 'hidden', !asOfStr);
+      if (asOfStr) {
+        patchText(asOfPillEl, t('overview.asOfTime', { time: asOfStr }));
+        patchClasses(asOfPillEl, { 'is-degraded': isDegraded });
+      }
+      patchText(
+        sourcesDetailsEl,
+        t('overview.sourcesDetail', {
+          ls: lsOk ? t('overview.sourceOnline') : t('overview.sourceOffline'),
+          cli: cliOk ? t('overview.sourceOnline') : t('overview.sourceOffline'),
+          catalog: catDate,
+        })
+      );
+    }
+
     function renderData(data) {
       if (!data) return;
+      renderSourcesStrip(data);
+
+      const showNotice = Boolean(
+        data.settings?.layoutPreservedNotice && !data.settings?.layoutNoticeDismissed
+      );
+      patchAttr(layoutNoticeEl, 'hidden', !showNotice);
+      if (showNotice) {
+        patchText(noticeTextEl, t('overview.layoutPreservedNotice'));
+        patchText(noticeDismissBtn, t('overview.layoutPreservedDismiss'));
+      }
+
       const moduleKeys = normalizeClientOverviewModules(data.settings?.overviewModules);
       const minuteTick = Math.floor(Date.now() / 30000);
       widgetHost.update({
@@ -30761,14 +30948,23 @@ const LiveOverviewView = defineComponent({
         data,
         minuteTick,
       });
+
+      const localFeeds = telemetryStore.getState().localFeeds;
+      localFeedWidget.refs.update({ localFeeds });
+      if (!feedsFetchStarted && data?.localOverlay?.active) {
+        feedsFetchStarted = true;
+        void fetchLocalFeeds();
+      }
+
       ensureCountdownTicker();
       viewScrollbar.refresh();
     }
 
     const unsubTelemetry = telemetryStore.subscribe(
-      (st) => ({ telemetry: st.telemetry, minuteTick: st.minuteTick }),
-      ({ telemetry: data }) => {
+      (st) => ({ telemetry: st.telemetry, minuteTick: st.minuteTick, localFeeds: st.localFeeds }),
+      ({ telemetry: data, localFeeds }) => {
         latestData = data;
+        localFeedWidget.refs.update({ localFeeds });
         if (getVisibleMonitorView() !== 'overview') {
           const stillRunning =
             (Array.isArray(data?.runningConversations) && data.runningConversations.length > 0) ||
@@ -30819,7 +31015,6 @@ const LiveOverviewView = defineComponent({
       () => {
         if (getVisibleMonitorView() !== 'overview') {
           isDirty = true;
-          // Refresh initial skeleton labels even before telemetry arrives
           if (!latestData) {
             widgetHost.update({
               moduleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
@@ -30845,12 +31040,19 @@ const LiveOverviewView = defineComponent({
       unsubView();
       unsubI18n();
       widgetHost.destroy();
+      localFeedWidget.destroy();
       viewScrollbar.destroy();
     });
 
     return {
       el: viewScrollbar.el,
-      refs: { viewScrollbar, widgetHost },
+      refs: {
+        viewScrollbar,
+        widgetHost,
+        localFeedWidget,
+        sourcesStripEl,
+        layoutNoticeEl,
+      },
     };
   },
 });
@@ -34378,31 +34580,41 @@ return { mergeSelectedAgentUnits, StepsDetailView };
 const { SHOW_ACCOUNT_TAB, SettingsView } = (() => {
 // Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview View 4: Modular preferences ("General" / "Structure" / "Other").
+ * @fileoverview View 4: Streamlined 2-level Preferences ("General" / "Layout" / "Data" / "Advanced").
+ * Eliminates the legacy 3rd-level structure sub-navigation bar for crisp 2-level ergonomics.
  */
 
 
 const SHOW_ACCOUNT_TAB = false;
 
+function normalizeSettingsTab(raw) {
+  const k = String(raw || '').trim();
+  if (k === 'layout' || k === 'structure') return 'layout';
+  if (k === 'data') return 'data';
+  if (k === 'advanced' || k === 'other') return 'advanced';
+  return 'general';
+}
+
 function getSettingsSubTabOptions() {
   return [
     { value: 'general', label: t('settings.subTab.general') },
-    { value: 'structure', label: t('settings.subTab.structure') },
-    { value: 'other', label: t('settings.subTab.other') },
+    { value: 'layout', label: t('settings.subTab.layout') },
+    { value: 'data', label: t('settings.subTab.data') },
+    { value: 'advanced', label: t('settings.subTab.advanced') },
   ];
 }
 
 const SettingsView = defineComponent({
   name: 'SettingsView',
   setup({ onCleanup }) {
-    const initialSubTab = uiStore.getState().settingsSubTab || 'general';
+    const initialSubTab = normalizeSettingsTab(uiStore.getState().settingsSubTab);
 
     const subNavSwitch = SegmentedControl({
       ariaLabel: t('settings.subTab.aria'),
       modelValue: initialSubTab,
       options: getSettingsSubTabOptions(),
       onUpdateModelValue: (nextSubTab) => {
-        uiStore.setState({ settingsSubTab: nextSubTab }, { sync: true });
+        uiStore.setState({ settingsSubTab: normalizeSettingsTab(nextSubTab) }, { sync: true });
       },
     });
 
@@ -34416,22 +34628,26 @@ const SettingsView = defineComponent({
     };
 
     const generalTab = SettingsGeneralTab({ onLayoutChange: refreshScroll });
-    const structureTab = SettingsStructureTab({ onLayoutChange: refreshScroll });
-    const otherTab = SettingsOtherTab({ onLayoutChange: refreshScroll });
+    const layoutTab = SettingsStructureTab({ onLayoutChange: refreshScroll });
+    const dataTab = SettingsDataTab({ onLayoutChange: refreshScroll });
+    const advancedTab = SettingsOtherTab({ onLayoutChange: refreshScroll });
 
     function applyActiveSubTab(subTab) {
-      const target = subTab === 'structure' || subTab === 'other' ? subTab : 'general';
+      const target = normalizeSettingsTab(subTab);
       subNavSwitch.setValue(target);
       patchAttr(generalTab.el, 'hidden', target !== 'general');
-      patchAttr(structureTab.el, 'hidden', target !== 'structure');
-      if (structureTab.refs?.thirdNavBar) {
-        patchAttr(structureTab.refs.thirdNavBar, 'hidden', target !== 'structure');
-      }
-      patchAttr(otherTab.el, 'hidden', target !== 'other');
+      patchAttr(layoutTab.el, 'hidden', target !== 'layout');
+      patchAttr(dataTab.el, 'hidden', target !== 'data');
+      patchAttr(advancedTab.el, 'hidden', target !== 'advanced');
       refreshScroll();
     }
 
-    const contentContainer = h('div', {}, [generalTab.el, structureTab.el, otherTab.el]);
+    const contentContainer = h('div', {}, [
+      generalTab.el,
+      layoutTab.el,
+      dataTab.el,
+      advancedTab.el,
+    ]);
     viewScrollbar = CustomScrollbar({
       contentEl: contentContainer,
       className: 'view-pane',
@@ -34441,33 +34657,25 @@ const SettingsView = defineComponent({
 
     const rootEl = h('div', { className: 'settings-view-root' }, [
       subNavBar,
-      ...(structureTab.refs?.thirdNavBar ? [structureTab.refs.thirdNavBar] : []),
       viewScrollbar.el,
     ]);
 
     function syncActiveTab() {
       const ui = uiStore.getState();
-      const { settingsSubTab } = ui;
       if (getVisibleMonitorView(ui) !== 'settings') return;
+      const target = normalizeSettingsTab(ui.settingsSubTab);
       const telemetry = telemetryStore.getState().telemetry;
       const settings = telemetry?.settings;
-      if (settingsSubTab === 'structure') {
+      if (target === 'layout') {
+        if (settings) layoutTab.refs.renderSettings(settings);
+      } else if (target === 'data') {
+        if (settings) dataTab.refs.renderSettings(settings);
+      } else if (target === 'advanced') {
         if (settings) {
-          structureTab.refs.renderSettings(
-            settings,
-            telemetry?.cliStatusLine,
-            telemetry?.quotas
-          );
-        }
-      } else if (settingsSubTab === 'other') {
-        if (settings) {
-          otherTab.refs.renderSettings(settings, telemetry?.localOverlay);
+          advancedTab.refs.renderSettings(settings, telemetry?.localOverlay, telemetry?.cloudStatus);
         }
       } else {
-        if (settings) {
-          generalTab.refs.renderSettings(settings);
-        }
-        if (telemetry?.cloudStatus) generalTab.refs.renderCloudStatus(telemetry.cloudStatus);
+        if (settings) generalTab.refs.renderSettings(settings);
       }
       refreshScroll();
     }
@@ -34475,10 +34683,8 @@ const SettingsView = defineComponent({
     const unsubTelemetry = telemetryStore.subscribe(
       (st) => ({
         settings: st.telemetry?.settings,
-        cliStatusLine: st.telemetry?.cliStatusLine,
         cloudStatus: st.telemetry?.cloudStatus,
         localOverlay: st.telemetry?.localOverlay,
-        quotas: st.telemetry?.quotas,
       }),
       syncActiveTab
     );
@@ -34498,12 +34704,13 @@ const SettingsView = defineComponent({
       (st) => st.locale,
       () => {
         subNavSwitch.setProps({
-          modelValue: uiStore.getState().settingsSubTab || 'general',
+          modelValue: normalizeSettingsTab(uiStore.getState().settingsSubTab),
           options: getSettingsSubTabOptions(),
         });
         generalTab.refs.refreshLabels();
-        structureTab.refs.refreshLabels();
-        otherTab.refs.refreshLabels();
+        layoutTab.refs.refreshLabels();
+        dataTab.refs.refreshLabels();
+        advancedTab.refs.refreshLabels();
         refreshScroll();
       }
     );
@@ -34514,8 +34721,9 @@ const SettingsView = defineComponent({
       unsubI18n();
       subNavSwitch.destroy();
       generalTab.destroy();
-      structureTab.destroy();
-      otherTab.destroy();
+      layoutTab.destroy();
+      dataTab.destroy();
+      advancedTab.destroy();
       viewScrollbar.destroy();
     });
 
@@ -34524,11 +34732,14 @@ const SettingsView = defineComponent({
       refs: {
         subNavSwitch,
         generalTab,
-        structureTab,
-        otherTab,
+        layoutTab,
+        structureTab: layoutTab,
+        dataTab,
+        advancedTab,
+        otherTab: advancedTab,
         viewScrollbar,
-        stepModelSelect: otherTab.refs.stepModelSelect,
-        orchestratorIdSelect: otherTab.refs.orchestratorIdSelect,
+        stepModelSelect: advancedTab.refs.stepModelSelect,
+        orchestratorIdSelect: advancedTab.refs.orchestratorIdSelect,
       },
     };
   },

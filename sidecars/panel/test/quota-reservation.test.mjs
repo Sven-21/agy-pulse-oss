@@ -1035,10 +1035,10 @@ test('QuotaPoolsWidget & SettingsOtherTab render experimental reservation bar/te
   };
 
   try {
-    const [{ setI18nLanguage }, { QuotaPoolsWidget }, { SettingsOtherTab }] = await Promise.all([
+    const [{ setI18nLanguage }, { QuotaPoolsWidget }, { SettingsDataTab }] = await Promise.all([
       import('../src/i18n/index.js'),
       import('../src/components/widgets/QuotaPoolsWidget.js'),
-      import('../src/views/settings/SettingsOtherTab.js'),
+      import('../src/views/settings/SettingsDataTab.js'),
     ]);
     setI18nLanguage('zh-CN');
 
@@ -1117,14 +1117,14 @@ test('QuotaPoolsWidget & SettingsOtherTab render experimental reservation bar/te
     assert.equal(rsvBarsOn[1].style.getPropertyValue('--reserved-w'), '0.5%');
     assert.equal(rsvBarsOn[1].classList.contains('has-sep'), true);
 
-    // SettingsOtherTab renders experimental badge and persists toggle click
-    const othTab = SettingsOtherTab({ onLayoutChange: () => {} });
-    othTab.refs.renderSettings({ experimentalQuotaReservation: false }, []);
-    const badge = othTab.el.querySelector('.settings-experimental-badge');
+    // SettingsDataTab renders experimental badge and persists toggle click
+    const dataTab = SettingsDataTab({ onLayoutChange: () => {} });
+    dataTab.refs.renderSettings({ experimentalQuotaReservation: false });
+    const badge = dataTab.el.querySelector('.settings-experimental-badge');
     assert.ok(badge, 'experimental badge rendered');
     assert.equal(badge.textContent, '试验性');
 
-    const toggleBtns = othTab.refs.quotaReserveToggle.el.querySelectorAll('.seg-btn');
+    const toggleBtns = dataTab.refs.quotaReserveToggle.el.querySelectorAll('.seg-btn');
     assert.equal(toggleBtns.length, 2);
     toggleBtns[0].dispatchEvent({
       type: 'click',
@@ -1138,14 +1138,14 @@ test('QuotaPoolsWidget & SettingsOtherTab render experimental reservation bar/te
       'clicking 开启 saves experimentalQuotaReservation: true'
     );
 
-    othTab.refs.exportReserveLogBtn.dispatchEvent({ type: 'click' });
+    dataTab.refs.exportReserveLogBtn.dispatchEvent({ type: 'click' });
     await new Promise((r) => setTimeout(r, 25));
     const copiedObj = JSON.parse(copiedClipboardText);
     assert.equal(copiedObj.count, 1);
     assert.equal(copiedObj.events[0].event, 'lease');
     assert.equal(copiedObj.events[0].pool, 'Gemini');
 
-    othTab.destroy();
+    dataTab.destroy();
     widget.destroy();
   } finally {
     globalThis.fetch = origFetch;

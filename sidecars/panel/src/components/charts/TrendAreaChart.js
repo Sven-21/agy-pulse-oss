@@ -1,3 +1,4 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 交互式历史用量趋势图组件 (TrendAreaChart).
  * 支持双模式自适应切换：
@@ -980,7 +981,21 @@ export function createTrendAreaChart({ onSelectSlot = null } = {}) {
       cachedSvgRect = null;
       return;
     }
-    const relX = ((e.clientX - rect.left) / rect.width) * viewW;
+    let relX = ((e.clientX - rect.left) / rect.width) * viewW;
+    if (typeof svg.getScreenCTM === 'function' && typeof svg.createSVGPoint === 'function') {
+      try {
+        const ctm = svg.getScreenCTM();
+        if (ctm && typeof ctm.inverse === 'function') {
+          const pt = svg.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const localPt = pt.matrixTransform(ctm.inverse());
+          if (Number.isFinite(localPt?.x)) relX = localPt.x;
+        }
+      } catch {
+        // Fallback to cachedSvgRect ratio
+      }
+    }
     const { leftX, spanX } = resolvePlotBounds(viewW);
     const ratio = (relX - leftX) / Math.max(1, spanX);
     const idx = Math.max(

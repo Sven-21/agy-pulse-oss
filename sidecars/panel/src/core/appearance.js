@@ -1,8 +1,15 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Theme accent palette & panel font-scale appearance engine.
- * Applies CSS custom properties cleanly to Sidebar `:root` and Shadow DOM hosts,
- * while strictly isolating `#ag-usage-monitor-capsule` from font scaling.
+ * @fileoverview Theme accent palette, unified high-contrast modern theme,
+ * density, and 7-step independent panel zoom appearance engine.
  */
+
+import {
+  DEFAULT_PANEL_DENSITY,
+  DEFAULT_PANEL_ZOOM,
+  normalizeDensity,
+  normalizePanelZoom,
+} from '../../shared/settings-normalization.mjs';
 
 export const THEME_ACCENT_PRESETS = Object.freeze([
   { key: 'host', labelKey: 'settings.gen.accentHost', cssColor: '' },
@@ -410,21 +417,23 @@ export function applyAppearanceToRoot(targetEl, settings, { includeFontScale = t
   const colorScheme = detectHostColorScheme(targetEl);
   setAttrIfChanged(targetEl, 'data-color-scheme', colorScheme);
 
-  const isModernUi = resolveSettingsModernUi(settings);
-  if (isModernUi) {
-    setAttrIfChanged(targetEl, 'data-modern-ui', 'true');
-  } else {
-    removeAttrIfPresent(targetEl, 'data-modern-ui');
-  }
+  // Unified high-contrast modern theme (single visual system; legacy classic toggle removed)
+  setAttrIfChanged(targetEl, 'data-modern-ui', 'true');
+
+  const density = normalizeDensity(settings?.density ?? DEFAULT_PANEL_DENSITY);
+  setAttrIfChanged(targetEl, 'data-density', density);
 
   if (includeFontScale) {
     const scaleKey = normalizeClientFontScale(settings?.fontScale);
-    const factor = FONT_SCALE_FACTORS[scaleKey] ?? 1;
-    const panelFactor = PANEL_SCALE_FACTORS[scaleKey] ?? 1;
-    setOrClearStyleVar(targetEl, '--ui-font-scale', factor === 1 ? '' : String(factor));
-    setOrClearStyleVar(targetEl, '--ui-panel-scale', panelFactor === 1 ? '' : String(panelFactor));
+    const fontFactor = FONT_SCALE_FACTORS[scaleKey] ?? 1;
+    const panelZoom = normalizePanelZoom(settings?.panelZoom ?? DEFAULT_PANEL_ZOOM);
+    const effectiveZoom = +(panelZoom * fontFactor).toFixed(4);
+    setOrClearStyleVar(targetEl, '--ui-panel-zoom', String(panelZoom));
+    setOrClearStyleVar(targetEl, '--ui-font-scale', effectiveZoom === 1 ? '' : String(effectiveZoom));
+    setOrClearStyleVar(targetEl, '--ui-panel-scale', panelZoom === 1 ? '' : String(panelZoom));
     setAttrIfChanged(targetEl, 'data-font-scale', scaleKey);
   } else {
+    setOrClearStyleVar(targetEl, '--ui-panel-zoom', '1');
     setOrClearStyleVar(targetEl, '--ui-font-scale', '');
     setOrClearStyleVar(targetEl, '--ui-panel-scale', '');
     removeAttrIfPresent(targetEl, 'data-font-scale');
