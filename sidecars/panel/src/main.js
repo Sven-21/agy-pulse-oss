@@ -1,13 +1,10 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Async entry point for Antigravity Usage & Speed Monitor.
- * Automatically branches between Auxiliary Sidebar Webview mode (`#app-root`)
- * and Main Window Dual-Mount Overlay mode (`window.__AGUsageMonitorBridge`).
+ * @fileoverview Async entry point for AGY Pulse (Sidecar AUX_PANE & Standalone Web).
  */
 
 import { App } from './App.js';
-import { mountWindowOverlay } from './components/layout/WindowOverlayShell.js';
 import { applyAppearanceToRoot } from './core/appearance.js';
-import { isWindowOverlayMode } from './core/httpClient.js';
 import { setI18nLanguage } from './i18n/index.js';
 import { startAsyncTelemetryLoop, telemetryStore } from './store/telemetryStore.js';
 
@@ -78,10 +75,6 @@ async function bootstrapApp(mountTarget = document.getElementById('app-root')) {
 }
 
 function startEntry() {
-  if (isWindowOverlayMode()) {
-    mountWindowOverlay();
-    return;
-  }
   if (
     typeof window !== 'undefined' &&
     !window.sidecar?.fetch &&

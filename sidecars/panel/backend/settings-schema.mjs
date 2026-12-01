@@ -1,118 +1,111 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview 用户偏好设置完整 Schema、默认对象工厂与带上下文窗口校验的整表归一化器。
+ * @fileoverview 用户偏好设置完整 Schema、默认对象工厂与三层配置优先级合并器
+ * (`Core Defaults < local/profile.json < UI settings.json`)。
  *
  * 所有跨端通用枚举与单项纯函数归一化规则统一源自 `../shared/settings-normalization.mjs`。
  */
 
-import { isContextWindowSettingId, isContextWindowOption } from './context-windows.mjs';
 import {
-  ACCOUNT_QUOTA_REFRESH_MINUTES,
+  DEFAULT_QUOTA_THRESHOLDS,
+  normalizeQuotaThresholds,
+} from '../shared/quota-thresholds.mjs';
+import {
   CLI_STATUSLINE_PRESETS,
   CONTEXT_AGENT_MODES,
-  DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES,
   DEFAULT_CLI_STATUSLINE_SLOTS,
   DEFAULT_CONTEXT_AGENT_MODE,
-  DEFAULT_HOVER_MODULES,
   DEFAULT_OVERVIEW_METRICS,
   DEFAULT_OVERVIEW_MODULES,
-  DEFAULT_POPOVER_WIDTH,
+  DEFAULT_PANEL_DENSITY,
+  DEFAULT_PANEL_ZOOM,
   DEFAULT_STEP_TABLE_COLUMNS,
   DEFAULT_STEP_TOKEN_COMBO_FORMAT,
   DEFAULT_TOPBAR_SLOTS,
   FONT_SCALE_KEYS,
   MAX_CLI_STATUSLINE_SLOTS,
-  MAX_POPOVER_WIDTH,
   MAX_TOPBAR_SLOTS,
   MIN_CLI_STATUSLINE_SLOTS,
-  MIN_POPOVER_WIDTH,
   MIN_TOPBAR_SLOTS,
   OVERVIEW_METRIC_KEYS,
   OVERVIEW_MODULE_KEYS,
-  POPOVER_WIDTH_MODES,
+  PANEL_DENSITY_KEYS,
+  PANEL_ZOOM_STEPS,
+  SETTINGS_SCHEMA_VERSION,
   STEP_TABLE_COLUMN_KEYS,
   STEP_TOKEN_SEGMENT_ALIASES,
   SUPPORTED_LANGUAGES,
   THEME_ACCENT_KEYS,
   TOPBAR_SLOT_KEYS,
-  normalizeAccountQuotaRefreshMinutes,
+  isKnownLegacyOverviewDefault,
   normalizeCliStatusLineSlots,
   normalizeContextAgentMode,
-  normalizeExperimentalModernUi,
+  normalizeDensity,
   normalizeExperimentalQuotaReservation,
   normalizeFontScale,
-  normalizeHoverModules,
   normalizeLanguageSetting,
   normalizeModelDisplayMode,
-  normalizeModernUi,
   normalizeOrchestratorIdMode,
   normalizeOverviewMetrics,
   normalizeOverviewModules,
-  normalizePluginUpdateMode,
-  normalizePopoverWidth,
-  normalizePopoverWidthMode,
+  normalizePanelZoom,
   normalizeStandalonePort,
   normalizeStepTableColumns,
   normalizeStepTokenComboFormat,
   normalizeThemeAccent,
   normalizeTopbarCapsuleSlots,
   normalizeWeeklyLimitMode,
-  normalizeWindowMountMode,
   parseStepTokenComboSegments,
   resolveEffectiveCliStatusLineSlots,
 } from '../shared/settings-normalization.mjs';
 
 export {
-  ACCOUNT_QUOTA_REFRESH_MINUTES,
   CLI_STATUSLINE_PRESETS,
   CONTEXT_AGENT_MODES,
-  DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES,
   DEFAULT_CLI_STATUSLINE_SLOTS,
   DEFAULT_CONTEXT_AGENT_MODE,
-  DEFAULT_HOVER_MODULES,
   DEFAULT_OVERVIEW_METRICS,
   DEFAULT_OVERVIEW_MODULES,
-  DEFAULT_POPOVER_WIDTH,
+  DEFAULT_PANEL_DENSITY,
+  DEFAULT_PANEL_ZOOM,
+  DEFAULT_QUOTA_THRESHOLDS,
   DEFAULT_STEP_TABLE_COLUMNS,
   DEFAULT_STEP_TOKEN_COMBO_FORMAT,
   DEFAULT_TOPBAR_SLOTS,
   FONT_SCALE_KEYS,
   MAX_CLI_STATUSLINE_SLOTS,
-  MAX_POPOVER_WIDTH,
   MAX_TOPBAR_SLOTS,
   MIN_CLI_STATUSLINE_SLOTS,
-  MIN_POPOVER_WIDTH,
   MIN_TOPBAR_SLOTS,
   OVERVIEW_METRIC_KEYS,
   OVERVIEW_MODULE_KEYS,
-  POPOVER_WIDTH_MODES,
+  PANEL_DENSITY_KEYS,
+  PANEL_ZOOM_STEPS,
+  SETTINGS_SCHEMA_VERSION,
   STEP_TABLE_COLUMN_KEYS,
   STEP_TOKEN_SEGMENT_ALIASES,
   SUPPORTED_LANGUAGES,
   THEME_ACCENT_KEYS,
   TOPBAR_SLOT_KEYS,
-  normalizeAccountQuotaRefreshMinutes,
+  isKnownLegacyOverviewDefault,
   normalizeCliStatusLineSlots,
   normalizeContextAgentMode,
-  normalizeExperimentalModernUi,
+  normalizeDensity,
   normalizeExperimentalQuotaReservation,
   normalizeFontScale,
-  normalizeHoverModules,
   normalizeLanguageSetting,
   normalizeModelDisplayMode,
-  normalizeModernUi,
   normalizeOrchestratorIdMode,
   normalizeOverviewMetrics,
   normalizeOverviewModules,
-  normalizePluginUpdateMode,
-  normalizePopoverWidth,
-  normalizePopoverWidthMode,
+  normalizePanelZoom,
+  normalizeQuotaThresholds,
   normalizeStandalonePort,
   normalizeStepTableColumns,
   normalizeStepTokenComboFormat,
   normalizeThemeAccent,
   normalizeTopbarCapsuleSlots,
   normalizeWeeklyLimitMode,
-  normalizeWindowMountMode,
   parseStepTokenComboSegments,
   resolveEffectiveCliStatusLineSlots,
 };
@@ -126,39 +119,26 @@ function schemaSanitizePositiveNum(val, fallback) {
   return Number.isFinite(num) && num > 0 ? num : fallback;
 }
 
-export function normalizeModelContextWindows(value) {
-  return Object.fromEntries(
-    Object.entries(isSchemaPlainObject(value) ? value : {}).filter(
-      ([id, option]) => isContextWindowSettingId(id) && isContextWindowOption(option)
-    )
-  );
-}
-
 export const DEFAULT_SETTINGS_SCHEMA = Object.freeze({
+  settingsVersion: SETTINGS_SCHEMA_VERSION,
   language: 'auto',
   themeAccent: 'host',
   fontScale: 'md',
-  modernUi: true,
-  experimentalModernUi: true,
+  panelZoom: DEFAULT_PANEL_ZOOM,
+  density: DEFAULT_PANEL_DENSITY,
+  quotaThresholds: DEFAULT_QUOTA_THRESHOLDS,
   weeklyTokenBudget: 150000000,
   weeklyCostBudget: 100,
   weeklyLimitMode: 'official',
   modelDisplayMode: 'short',
   showUpstreamModel: false,
   orchestratorIdMode: 'compact',
-  pluginUpdateMode: 'manual',
-  autoUpdatePlugin: false,
-  windowMountMode: 'dual',
-  enableWindowOverlay: true,
-  popoverWidthMode: 'auto',
-  popoverWidth: DEFAULT_POPOVER_WIDTH,
   enableCliStatusLine: true,
   cliStatusLineSlots: null,
   standalonePort: 0,
   showTopbarMultiSession: true,
   contextAgentMode: DEFAULT_CONTEXT_AGENT_MODE,
   topbarCapsuleSlots: DEFAULT_TOPBAR_SLOTS,
-  hoverModules: DEFAULT_HOVER_MODULES,
   overviewModules: DEFAULT_OVERVIEW_MODULES,
   overviewMetrics: DEFAULT_OVERVIEW_METRICS,
   showStepTurnRail: false,
@@ -168,56 +148,141 @@ export const DEFAULT_SETTINGS_SCHEMA = Object.freeze({
   stepTokenComboFormat: DEFAULT_STEP_TOKEN_COMBO_FORMAT,
   stepTableColumns: DEFAULT_STEP_TABLE_COLUMNS,
   experimentalQuotaReservation: true,
-  accountQuotaRefreshMinutes: DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES,
-  accountSwitchRiskAccepted: false,
-  contextWindowRiskAccepted: false,
-  contextWindowMainEnabled: true,
-  contextWindowSwarmEnabled: false,
-  modelContextWindows: Object.freeze({}),
+  layoutNoticeDismissed: false,
 });
 
 /**
- * 创建一份深拷贝的全新默认偏好设置对象。
+ * 创建一份深拷贝的全新默认偏好设置对象（可选叠加上层 `local/profile.json` 基线）。
+ *
+ * @param {object} [profileOverlay]
  */
-export function createDefaultSettingsObject() {
-  return {
+export function createDefaultSettingsObject(profileOverlay = null) {
+  const base = {
     ...DEFAULT_SETTINGS_SCHEMA,
+    quotaThresholds: { ...DEFAULT_QUOTA_THRESHOLDS },
     topbarCapsuleSlots: [...DEFAULT_TOPBAR_SLOTS],
-    hoverModules: [...DEFAULT_HOVER_MODULES],
     overviewModules: [...DEFAULT_OVERVIEW_MODULES],
     overviewMetrics: [...DEFAULT_OVERVIEW_METRICS],
     stepTableColumns: [...DEFAULT_STEP_TABLE_COLUMNS],
-    modelContextWindows: {},
   };
+  if (isSchemaPlainObject(profileOverlay)) {
+    if (Array.isArray(profileOverlay.overviewModules)) {
+      base.overviewModules = normalizeOverviewModules(profileOverlay.overviewModules);
+    }
+    if (Array.isArray(profileOverlay.overviewMetrics)) {
+      base.overviewMetrics = normalizeOverviewMetrics(profileOverlay.overviewMetrics);
+    }
+    if (profileOverlay.panelZoom !== undefined) {
+      base.panelZoom = normalizePanelZoom(profileOverlay.panelZoom);
+    }
+    if (profileOverlay.density !== undefined) {
+      base.density = normalizeDensity(profileOverlay.density);
+    }
+    if (profileOverlay.quotaThresholds !== undefined) {
+      base.quotaThresholds = normalizeQuotaThresholds(profileOverlay.quotaThresholds);
+    }
+    if (profileOverlay.standalonePort !== undefined) {
+      base.standalonePort = normalizeStandalonePort(profileOverlay.standalonePort);
+    }
+  }
+  return base;
 }
 
 /**
- * 将原始持久化对象或增量合并结果完整归一化为合法偏好对象。
+ * 将三层配置（`Core Defaults < local/profile.json < UI settings.json`）合并并执行 `settingsVersion: 2` 迁移。
  *
  * @param {unknown} rawInput
+ * @param {object|null} [profileOverlay=null]
  */
-export function normalizeFullSettings(rawInput) {
+export function normalizeFullSettings(rawInput, profileOverlay = null) {
   const safeRaw = isSchemaPlainObject(rawInput) ? rawInput : {};
-  const pluginUpdateMode = normalizePluginUpdateMode(
-    safeRaw.pluginUpdateMode,
-    safeRaw.autoUpdatePlugin
-  );
-  const windowMountMode = normalizeWindowMountMode(
-    safeRaw.windowMountMode,
-    safeRaw.enableWindowOverlay
-  );
+  const safeProfile = isSchemaPlainObject(profileOverlay) ? profileOverlay : {};
+  const hasSavedSettings = Object.keys(safeRaw).length > 0;
+  const savedVersion = Number(safeRaw.settingsVersion || 1);
+
+  const profileOverridesModules = Array.isArray(safeProfile.overviewModules);
+  const rawHasModules = Array.isArray(safeRaw.overviewModules);
+
+  let resolvedOverviewModules;
+  let layoutPreservedNotice = false;
+  if (rawHasModules) {
+    if (savedVersion < SETTINGS_SCHEMA_VERSION) {
+      if (!profileOverridesModules && isKnownLegacyOverviewDefault(safeRaw.overviewModules)) {
+        // Legacy default layout -> smoothly upgrade to crisp v0.2 4-card default
+        resolvedOverviewModules = [...DEFAULT_OVERVIEW_MODULES];
+      } else {
+        // Custom user layout -> preserve order/items and surface one-time dismissible notice
+        resolvedOverviewModules = normalizeOverviewModules(safeRaw.overviewModules);
+        layoutPreservedNotice = safeRaw.layoutNoticeDismissed !== true;
+      }
+    } else {
+      resolvedOverviewModules = normalizeOverviewModules(safeRaw.overviewModules);
+    }
+  } else if (profileOverridesModules) {
+    resolvedOverviewModules = normalizeOverviewModules(safeProfile.overviewModules);
+  } else {
+    resolvedOverviewModules = [...DEFAULT_OVERVIEW_MODULES];
+  }
+
+  const isLegacyDefaultMetrics = (arr) =>
+    Array.isArray(arr) &&
+    arr.length === 4 &&
+    arr[0] === 'tps' &&
+    arr[1] === 'ttft' &&
+    arr[2] === 'avg_tps' &&
+    arr[3] === 'step_cost';
+
+  const resolvedOverviewMetrics = Array.isArray(safeRaw.overviewMetrics)
+    ? savedVersion < SETTINGS_SCHEMA_VERSION &&
+      !Array.isArray(safeProfile.overviewMetrics) &&
+      isLegacyDefaultMetrics(safeRaw.overviewMetrics)
+      ? [...DEFAULT_OVERVIEW_METRICS]
+      : normalizeOverviewMetrics(safeRaw.overviewMetrics)
+    : Array.isArray(safeProfile.overviewMetrics)
+      ? normalizeOverviewMetrics(safeProfile.overviewMetrics)
+      : [...DEFAULT_OVERVIEW_METRICS];
+
+  const resolvedPanelZoom =
+    safeRaw.panelZoom !== undefined
+      ? normalizePanelZoom(safeRaw.panelZoom)
+      : safeProfile.panelZoom !== undefined
+        ? normalizePanelZoom(safeProfile.panelZoom)
+        : DEFAULT_PANEL_ZOOM;
+
+  const resolvedDensity =
+    safeRaw.density !== undefined
+      ? normalizeDensity(safeRaw.density)
+      : safeProfile.density !== undefined
+        ? normalizeDensity(safeProfile.density)
+        : DEFAULT_PANEL_DENSITY;
+
+  const resolvedQuotaThresholds =
+    safeRaw.quotaThresholds !== undefined
+      ? normalizeQuotaThresholds(safeRaw.quotaThresholds)
+      : safeProfile.quotaThresholds !== undefined
+        ? normalizeQuotaThresholds(safeProfile.quotaThresholds)
+        : { ...DEFAULT_QUOTA_THRESHOLDS };
+
+  const resolvedStandalonePort =
+    safeRaw.standalonePort !== undefined
+      ? normalizeStandalonePort(safeRaw.standalonePort)
+      : safeProfile.standalonePort !== undefined
+        ? normalizeStandalonePort(safeProfile.standalonePort)
+        : 0;
+
   const modelDisplayMode = normalizeModelDisplayMode(
     safeRaw.modelDisplayMode,
     safeRaw.showUpstreamModel
   );
-  const modernUi =
-    safeRaw.modernUi !== undefined ? normalizeModernUi(safeRaw.modernUi) : true;
+
   return {
+    settingsVersion: SETTINGS_SCHEMA_VERSION,
     language: normalizeLanguageSetting(safeRaw.language),
     themeAccent: normalizeThemeAccent(safeRaw.themeAccent),
     fontScale: normalizeFontScale(safeRaw.fontScale),
-    modernUi,
-    experimentalModernUi: modernUi,
+    panelZoom: resolvedPanelZoom,
+    density: resolvedDensity,
+    quotaThresholds: resolvedQuotaThresholds,
     weeklyTokenBudget: schemaSanitizePositiveNum(
       safeRaw.weeklyTokenBudget ?? safeRaw.weeklyTokenLimit,
       DEFAULT_SETTINGS_SCHEMA.weeklyTokenBudget
@@ -230,21 +295,14 @@ export function normalizeFullSettings(rawInput) {
     modelDisplayMode,
     showUpstreamModel: modelDisplayMode !== 'short',
     orchestratorIdMode: normalizeOrchestratorIdMode(safeRaw.orchestratorIdMode),
-    pluginUpdateMode,
-    autoUpdatePlugin: pluginUpdateMode === 'auto',
-    windowMountMode,
-    enableWindowOverlay: windowMountMode !== 'sidebar',
-    popoverWidthMode: normalizePopoverWidthMode(safeRaw.popoverWidthMode),
-    popoverWidth: normalizePopoverWidth(safeRaw.popoverWidth),
     enableCliStatusLine: safeRaw.enableCliStatusLine !== false,
     cliStatusLineSlots: normalizeCliStatusLineSlots(safeRaw.cliStatusLineSlots),
-    standalonePort: normalizeStandalonePort(safeRaw.standalonePort),
+    standalonePort: resolvedStandalonePort,
     showTopbarMultiSession: safeRaw.showTopbarMultiSession !== false,
     contextAgentMode: normalizeContextAgentMode(safeRaw.contextAgentMode),
     topbarCapsuleSlots: normalizeTopbarCapsuleSlots(safeRaw.topbarCapsuleSlots),
-    hoverModules: normalizeHoverModules(safeRaw.hoverModules),
-    overviewModules: normalizeOverviewModules(safeRaw.overviewModules),
-    overviewMetrics: normalizeOverviewMetrics(safeRaw.overviewMetrics),
+    overviewModules: resolvedOverviewModules,
+    overviewMetrics: resolvedOverviewMetrics,
     showStepTurnRail: safeRaw.showStepTurnRail === true,
     showStepAgentBadge: safeRaw.showStepAgentBadge !== false,
     showStepSpeedColor: safeRaw.showStepSpeedColor === true,
@@ -254,13 +312,7 @@ export function normalizeFullSettings(rawInput) {
     experimentalQuotaReservation: normalizeExperimentalQuotaReservation(
       safeRaw.experimentalQuotaReservation
     ),
-    accountQuotaRefreshMinutes: normalizeAccountQuotaRefreshMinutes(
-      safeRaw.accountQuotaRefreshMinutes
-    ),
-    accountSwitchRiskAccepted: safeRaw.accountSwitchRiskAccepted === true,
-    contextWindowRiskAccepted: safeRaw.contextWindowRiskAccepted === true,
-    contextWindowMainEnabled: safeRaw.contextWindowMainEnabled !== false,
-    contextWindowSwarmEnabled: safeRaw.contextWindowSwarmEnabled === true,
-    modelContextWindows: normalizeModelContextWindows(safeRaw.modelContextWindows),
+    layoutNoticeDismissed: safeRaw.layoutNoticeDismissed === true,
+    ...(hasSavedSettings && layoutPreservedNotice ? { layoutPreservedNotice: true } : {}),
   };
 }

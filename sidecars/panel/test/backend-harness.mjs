@@ -1,3 +1,4 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,45 +31,33 @@ const BACKEND_MODULE_FILES = [
   '../shared/telemetry-display-rules.mjs',
   '../shared/quota-thresholds.mjs',
   '../shared/window-bridge-protocol.mjs',
-  '../shared/host-i18n-protocol.mjs',
   '../shared/workspace-uri.mjs',
   '../shared/prompt-clean.mjs',
   '../backend/fs-atomic.mjs',
-  '../backend/context-windows.mjs',
   '../backend/http-helpers.mjs',
+  '../backend/local-overlay.mjs',
   '../backend/settings-schema.mjs',
   '../backend/sqlite-client.mjs',
   '../backend/trajectory-sqlite-ledger.mjs',
   '../backend/trajectory-cache-store.mjs',
   '../backend/config.mjs',
   '../backend/account-quota-history.mjs',
-  '../backend/account-oauth.mjs',
-  '../backend/account-login.mjs',
-  '../backend/account-vault-crypto.mjs',
-  '../backend/account-switch.mjs',
   '../backend/endpoint-registry.mjs',
   '../backend/proto-wire.mjs',
   '../backend/cli-sqlite-reader.mjs',
   '../backend/cli-statusline-config.mjs',
-  '../backend/session-migrator.mjs',
   '../backend/ls-discovery.mjs',
   '../backend/pricing-catalog.mjs',
-  '../backend/plugin-updater.mjs',
   '../backend/ls-rpc.mjs',
-  '../backend/cloudcode-proxy.mjs',
-  '../backend/host-i18n/http-fetch.mjs',
-  '../backend/host-i18n/pack-manager.mjs',
-  '../backend/host-i18n/runtime-translator.mjs',
-  '../backend/host-i18n/index.mjs',
   '../backend/model-pricing.mjs',
   '../backend/quota-pools.mjs',
   '../backend/quota-reservation.mjs',
+  '../backend/quota-forecast.mjs',
   '../backend/transcript-fallback.mjs',
   '../backend/local-scanner.mjs',
   '../backend/usage-aggregator.mjs',
   '../backend/telemetry-builder.mjs',
-  '../backend/desktop-launcher-config.mjs',
-  '../backend/window-bridge.mjs',
+  '../backend/pulse-api.mjs',
   '../backend/api-actions.mjs',
   '../main.mjs',
 ];
@@ -96,11 +85,10 @@ export function backendHarness({
   availableModels={},
   quotaSummary={groups:[]},
   localCatalog=DEFAULT_BUNDLED_CATALOG,
-  remoteCatalog=null,
   pluginManifest=null,
-  hasGitDir=false,
-  gitConfigText=null,
   pluginRootPath=null,
+  localOverlayFiles={},
+  disableLocalOverlay=true,
   remoteFetch=null,
   execFileImpl=null,
   sourceText=null,
@@ -111,7 +99,7 @@ export function backendHarness({
   const mainUrl = pluginRootPath ? `file://${pluginRootPath}/sidecars/panel/main.mjs` : 'file:///test/sidecars/panel/main.mjs';
   const mainPath = pluginRootPath ? `${pluginRootPath}/sidecars/panel/main.mjs` : '/test/sidecars/panel/main.mjs';
   const source = stripEsmSyntax(sourceText ?? loadCombinedBackendSource(), mainUrl);
-  const state={calls:[],errors:[],saves:[],settings,trajectories,summaries,transcripts,transcriptMtimeMs:1,swarmMembers,swarmMembersMtimeMs:1,userStatus,quotaSummary,localCatalog,remoteCatalog,pluginManifest,hasGitDir,gitConfigText,deepStats,deepStatsMtimeMs:1};
+  const state={calls:[],errors:[],saves:[],settings,trajectories,summaries,transcripts,transcriptMtimeMs:1,swarmMembers,swarmMembersMtimeMs:1,userStatus,quotaSummary,localCatalog,pluginManifest,deepStats,deepStatsMtimeMs:1,localOverlayFiles};
   const pendingTmpWrites = new Map();
   const commitSave = (p, s) => {
     const norm = String(p).replace(/\\/g, '/');
@@ -120,9 +108,12 @@ export function backendHarness({
     if (norm.endsWith('settings.json')) {
       state.settings = parsed;
     }
-    if (norm.endsWith('remote_pricing_cache.json')) {
-      state.remoteCatalog = parsed;
-    }
+  };
+  const env = {
+    ANTIGRAVITY_EXECUTABLE_DATA_DIR: '/test-data',
+    ANTIGRAVITY_LS_ADDRESS: 'test.invalid',
+    ANTIGRAVITY_CSRF_TOKEN: 'test',
+    ...(disableLocalOverlay ? { AGY_PULSE_DISABLE_LOCAL_OVERLAY: '1' } : {}),
   };
   const ctx={
     ...metricsImplementation, URL, AbortSignal, Buffer, TextDecoder, ...timerApi, isDeepStrictEqual, createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual,
@@ -130,7 +121,7 @@ export function backendHarness({
       constructor(...args) { super(...(args.length ? args : [clock()])); }
       static now() { return clock(); }
     } } : {}),
-    process:{pid:12345,platform:'win32',env:{ANTIGRAVITY_EXECUTABLE_DATA_DIR:'/test-data',ANTIGRAVITY_LS_ADDRESS:'test.invalid',ANTIGRAVITY_CSRF_TOKEN:'test'}},
+    process:{pid:12345,platform:'win32',env},
     console:{error:m=>state.errors.push(m)},
     cpSync:()=>{},
     rmSync:()=>{},
@@ -154,8 +145,12 @@ export function backendHarness({
       if (norm.endsWith('settings.json') || norm.endsWith('trajectory_usage_cache.json')) return true;
       if (norm.endsWith('/antigravity/brain/.deep_stats_cache.json')) return Boolean(state.deepStats);
       if (norm.endsWith('pricing-catalog.json')) return Boolean(state.localCatalog);
-      if (norm.endsWith('remote_pricing_cache.json')) return Boolean(state.remoteCatalog);
       if (norm.endsWith('plugin.json')) return Boolean(state.pluginManifest);
+      if (state.localOverlayFiles) {
+        if (Object.prototype.hasOwnProperty.call(state.localOverlayFiles, norm)) return true;
+        const prefix = norm.endsWith('/') ? norm : `${norm}/`;
+        if (Object.keys(state.localOverlayFiles).some((k) => k.startsWith(prefix))) return true;
+      }
       if (norm.endsWith('/.system_generated/logs/transcript.jsonl')) {
         const m = norm.match(/\/brain\/([^/]+)\/\.system_generated\/logs\/transcript\.jsonl$/i);
         return Boolean(m && state.transcripts?.[m[1]]);
@@ -164,8 +159,6 @@ export function backendHarness({
         const m = norm.match(/\/brain\/([^/]+)\/\.system_generated\/swarm\/members\.json$/i);
         return Boolean(m && state.swarmMembers?.[m[1]]);
       }
-      if (norm.endsWith('/.git')) return Boolean(state.hasGitDir || state.gitConfigText);
-      if (norm.endsWith('/.git/config')) return Boolean(state.gitConfigText);
       if (diskDirs && Object.prototype.hasOwnProperty.call(diskDirs, norm)) return true;
       return false;
     },
@@ -175,15 +168,21 @@ export function backendHarness({
       if (diskDirs && Array.isArray(diskDirs[norm])) return diskDirs[norm];
       return [];
     },
+    lstatSync:(p, opts)=>ctx.statSync(p, opts),
     statSync:(p, opts)=>{
       const norm = String(p).replace(/\\/g, '/');
       if (opts?.throwIfNoEntry === false && !ctx.existsSync(p)) return undefined;
+      if (state.localOverlayFiles && Object.prototype.hasOwnProperty.call(state.localOverlayFiles, norm)) {
+        const raw = state.localOverlayFiles[norm];
+        const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+        return { mtimeMs: 1000, size: Buffer.byteLength(text, 'utf8'), isFile: () => true };
+      }
       if (norm.endsWith('/.system_generated/logs/transcript.jsonl')) {
         const m = norm.match(/\/brain\/([^/]+)\/\.system_generated\/logs\/transcript\.jsonl$/i);
         const lines = m && state.transcripts?.[m[1]];
         if (lines) {
           const text = Array.isArray(lines) ? lines.map(x => JSON.stringify(x)).join('\n') : String(lines);
-          return {mtimeMs:state.transcriptMtimeMs,size:Buffer.byteLength(text,'utf8')};
+          return {mtimeMs:state.transcriptMtimeMs,size:Buffer.byteLength(text,'utf8'),isFile:()=>true};
         }
       }
       if (norm.endsWith('/.system_generated/swarm/members.json')) {
@@ -191,16 +190,20 @@ export function backendHarness({
         const obj = m && state.swarmMembers?.[m[1]];
         if (obj) {
           const text = typeof obj === 'string' ? obj : JSON.stringify(obj);
-          return {mtimeMs:state.swarmMembersMtimeMs,size:Buffer.byteLength(text,'utf8')};
+          return {mtimeMs:state.swarmMembersMtimeMs,size:Buffer.byteLength(text,'utf8'),isFile:()=>true};
         }
       }
       if (norm.endsWith('/antigravity/brain/.deep_stats_cache.json') && state.deepStats) {
-        return {mtimeMs:state.deepStatsMtimeMs,size:JSON.stringify(state.deepStats).length};
+        return {mtimeMs:state.deepStatsMtimeMs,size:JSON.stringify(state.deepStats).length,isFile:()=>true};
       }
-      return {mtimeMs:0,size:0};
+      return {mtimeMs:0,size:0,isFile:()=>true};
     },
     readFileSync:p=>{
       const norm = String(p).replace(/\\/g, '/');
+      if (state.localOverlayFiles && Object.prototype.hasOwnProperty.call(state.localOverlayFiles, norm)) {
+        const raw = state.localOverlayFiles[norm];
+        return typeof raw === 'string' ? raw : JSON.stringify(raw);
+      }
       if (norm.endsWith('/.system_generated/logs/transcript.jsonl')) {
         const m = norm.match(/\/brain\/([^/]+)\/\.system_generated\/logs\/transcript\.jsonl$/i);
         const lines = m && state.transcripts?.[m[1]];
@@ -214,12 +217,7 @@ export function backendHarness({
       if (norm.endsWith('settings.json')) return JSON.stringify(state.settings);
       if (norm.endsWith('/antigravity/brain/.deep_stats_cache.json')) return JSON.stringify(state.deepStats);
       if (norm.endsWith('pricing-catalog.json')) return JSON.stringify(state.localCatalog);
-      if (norm.endsWith('remote_pricing_cache.json')) return JSON.stringify(state.remoteCatalog);
       if (norm.endsWith('plugin.json')) return JSON.stringify(state.pluginManifest);
-      if (norm.endsWith('/.git/config')) return String(state.gitConfigText || '');
-      if (norm.endsWith('.ps1')) {
-        return fs.readFileSync(new URL(`../backend/${path.basename(norm)}`, import.meta.url), 'utf8');
-      }
       return JSON.stringify(cache);
     },
     writeFileSync:(p,s)=>{
@@ -233,7 +231,7 @@ export function backendHarness({
       if (state.cacheWriteError) throw state.cacheWriteError;
       state.saves.push({path:p,data:JSON.parse(JSON.stringify(data))});
     },
-    homedir:()=>'/test-home',dirname:path.dirname,join:path.join,basename:path.basename,delimiter:path.delimiter,pathToFileURL,fileURLToPath:()=>mainPath,
+    homedir:()=>'/test-home',dirname:path.dirname,join:path.join,basename:path.basename,resolve:path.resolve,delimiter:path.delimiter,pathToFileURL,fileURLToPath:()=>mainPath,
     Response:class {constructor(body,options){this.body=body;this.options=options;}},
     SidecarApp:class {page(){} api(){} run(){}},
     fetch:async(url,options={})=>{
@@ -255,6 +253,6 @@ export function backendHarness({
       return {ok:true,json:async()=>data};
     },
   };
-  vm.runInNewContext(source+'\n globalThis.api={buildTelemetryPayloadInternal,executeTelemetryAction,dispatchBridgeApiRequest,executeAccountCredentialAction,callLsRpc,getDefaultCloudCodeProxyStatus,computeStepCost,resolveModelInfo,resolvePricingAt,inferFamilyFromProviderOrKey,isNeonModelIdentifier,isArgonModelIdentifier,isCarbonModelIdentifier,getBaseModelLabel,formatUpstreamModelId,PLACEHOLDER_MAP,normalizeQuotaFraction,classifyOfficialBucketWindow,classifyQuotaPoolIdentity,buildOfficialQuotaPools,resolveTimeWindow,sanitizeCatalogPayload,rebuildActiveCatalog,getPricingPhaseEpoch,detectCustomGitForkRepo,persistTrajectoryCacheIfNeeded,flushTrajectoryCacheNow,getCachedTrajectory,listCachedTrajectoryEntries,hasPendingTrajectoryCacheSave,syncCloudCatalog,getCloudStatus,isValidSemver,compareSemver,performPluginUpdate,resolveMigratedGitRemoteUrl,loadSettings,executeSettingsAction,executeModelContextWindowAction,executeResetSettingsAction,executeRebuildCacheAction,clearRuntimeCaches,normalizeTopbarCapsuleSlots,normalizeContextAgentMode,normalizeCliStatusLineSlots,resolveEffectiveCliStatusLineSlots,normalizeHoverModules,normalizeOverviewModules,normalizeOverviewMetrics,normalizeStepTableColumns,normalizeStepTokenComboFormat,parseStepTokenComboSegments,normalizeModelDisplayMode,normalizePopoverWidthMode,normalizePopoverWidth,normalizeStandalonePort,setStandalonePortListener,parseAnnotationPbtxtTitle,readLocalSummarySnapshot,readLocalSqliteTrajectory,computeSqliteWalSig,buildCliStatusSnapshot,buildCliStatusLineCommand,isManagedCliStatusLineCommand,extractManagedCliStatusLineFlags,getCliStatusLineRuntimeStatus,applyCliStatusLineToSettingsObject,cliDisplayWidth,parseCliModelAndEffort,formatCliStatusLineCapsule,registerRemoteEndpoint,getRegisteredRemoteEndpoint,resolveEndpointContext,clearRemoteEndpointCaches,clearRemoteEndpointRegistry,setRemoteWindowRpcInvoker,setLoopbackHttpsRequester,getEndpointCacheStore,pruneStaleRemoteEndpoints,trackEndpointRequestStart,trackEndpointRequestEnd,shouldRemoteEndpointPreferTier2,markRemoteEndpointPreferTier2};',ctx);
+  vm.runInNewContext(source+'\n globalThis.api={buildTelemetryPayloadInternal,executeTelemetryAction,dispatchBridgeApiRequest,callLsRpc,computeStepCost,resolveModelInfo,resolvePricingAt,inferFamilyFromProviderOrKey,isNeonModelIdentifier,isArgonModelIdentifier,isCarbonModelIdentifier,getBaseModelLabel,formatUpstreamModelId,PLACEHOLDER_MAP,normalizeQuotaFraction,classifyOfficialBucketWindow,classifyQuotaPoolIdentity,buildOfficialQuotaPools,computeQuotaBurnForecast,estimatePoolBurnRatePctPerHour,resolveTimeWindow,sanitizeCatalogPayload,rebuildActiveCatalog,getPricingPhaseEpoch,isValidSemver,compareSemver,persistTrajectoryCacheIfNeeded,flushTrajectoryCacheNow,getCachedTrajectory,listCachedTrajectoryEntries,hasPendingTrajectoryCacheSave,getCloudStatus,loadSettings,executeSettingsAction,executeResetSettingsAction,executeRebuildCacheAction,executeLocalFeedsAction,executeOverlayDiagnosticsAction,clearRuntimeCaches,normalizeTopbarCapsuleSlots,normalizeContextAgentMode,normalizeCliStatusLineSlots,resolveEffectiveCliStatusLineSlots,normalizeOverviewModules,normalizeOverviewMetrics,normalizeStepTableColumns,normalizeStepTokenComboFormat,parseStepTokenComboSegments,normalizeModelDisplayMode,normalizeStandalonePort,normalizePanelZoom,normalizeDensity,setStandalonePortListener,parseAnnotationPbtxtTitle,readLocalSummarySnapshot,readLocalSqliteTrajectory,computeSqliteWalSig,buildCliStatusSnapshot,buildCliStatusLineCommand,buildCliStatusLineSnippet,isManagedCliStatusLineCommand,extractManagedCliStatusLineFlags,getCliStatusLineRuntimeStatus,cliDisplayWidth,parseCliModelAndEffort,formatCliStatusLineCapsule,registerRemoteEndpoint,getRegisteredRemoteEndpoint,resolveEndpointContext,clearRemoteEndpointCaches,clearRemoteEndpointRegistry,setRemoteWindowRpcInvoker,setLoopbackHttpsRequester,getEndpointCacheStore,pruneStaleRemoteEndpoints,trackEndpointRequestStart,trackEndpointRequestEnd,shouldRemoteEndpointPreferTier2,markRemoteEndpointPreferTier2,loadLocalOverlayState,evaluateLocalFeeds,resolvePulseApiRoute,handlePulseApiRequest};',ctx);
   return {...ctx.api,state};
 }

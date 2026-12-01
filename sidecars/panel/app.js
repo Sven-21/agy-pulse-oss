@@ -2,10 +2,13 @@
 'use strict';
 
 // --- shared/settings-normalization.mjs ---
-const { SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeModelDisplayMode, normalizeOrchestratorIdMode, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi } = (() => {
+const { SETTINGS_SCHEMA_VERSION, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, PANEL_ZOOM_STEPS, DEFAULT_PANEL_ZOOM, PANEL_DENSITY_KEYS, DEFAULT_PANEL_DENSITY, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, LEGACY_DEFAULT_OVERVIEW_MODULE_LISTS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizePanelZoom, normalizeDensity, normalizeModelDisplayMode, normalizeOrchestratorIdMode, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, mapOverviewModuleKey, normalizeOverviewModules, isKnownLegacyOverviewDefault, normalizeStepTableColumns, normalizeStandalonePort, normalizeContextAgentMode, normalizeExperimentalQuotaReservation } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 前后端与 CLI 共用的偏好设置枚举常量、默认值与无状态纯函数归一化规则。
  */
+
+const SETTINGS_SCHEMA_VERSION = 2;
 
 const SUPPORTED_LANGUAGES = Object.freeze(['auto', 'zh-CN', 'en-US']);
 
@@ -20,6 +23,12 @@ const THEME_ACCENT_KEYS = Object.freeze([
 ]);
 
 const FONT_SCALE_KEYS = Object.freeze(['sm', 'md', 'lg', 'xl']);
+
+const PANEL_ZOOM_STEPS = Object.freeze([0.85, 0.925, 1, 1.075, 1.15, 1.225, 1.3]);
+const DEFAULT_PANEL_ZOOM = 1;
+
+const PANEL_DENSITY_KEYS = Object.freeze(['comfortable', 'compact']);
+const DEFAULT_PANEL_DENSITY = 'comfortable';
 
 const TOPBAR_SLOT_KEYS = Object.freeze([
   'context',
@@ -58,20 +67,25 @@ const CLI_STATUSLINE_PRESETS = Object.freeze({
 });
 
 const OVERVIEW_MODULE_KEYS = Object.freeze([
+  'budget',
   'metrics',
   'context',
-  'quotas',
-  'live_tasks',
+  'live',
+  'local_feed',
 ]);
 
 const DEFAULT_OVERVIEW_MODULES = Object.freeze([
+  'budget',
   'metrics',
   'context',
-  'quotas',
-  'live_tasks',
+  'live',
 ]);
 
-const DEFAULT_HOVER_MODULES = Object.freeze(['metrics', 'context', 'quotas']);
+const LEGACY_DEFAULT_OVERVIEW_MODULE_LISTS = Object.freeze([
+  Object.freeze(['metrics', 'context', 'quotas', 'live_tasks']),
+  Object.freeze(['metrics', 'context', 'quotas']),
+  Object.freeze(['metrics', 'context', 'budget', 'live']),
+]);
 
 const OVERVIEW_METRIC_KEYS = Object.freeze([
   'tps',
@@ -88,8 +102,8 @@ const OVERVIEW_METRIC_KEYS = Object.freeze([
 const DEFAULT_OVERVIEW_METRICS = Object.freeze([
   'tps',
   'ttft',
-  'avg_tps',
   'step_cost',
+  'session_cost',
 ]);
 
 const STEP_TABLE_COLUMN_KEYS = Object.freeze([
@@ -157,17 +171,9 @@ const STEP_TOKEN_SEGMENT_ALIASES = Object.freeze({
   '总token': 'total',
 });
 
-const POPOVER_WIDTH_MODES = Object.freeze(['auto', 'custom']);
-const MIN_POPOVER_WIDTH = 440;
-const MAX_POPOVER_WIDTH = 1080;
-const DEFAULT_POPOVER_WIDTH = 580;
+const CONTEXT_AGENT_MODES = Object.freeze(['main', 'auto']);
+const DEFAULT_CONTEXT_AGENT_MODE = 'main';
 
-/**
- * 归一化界面语言枚举（默认 `'auto'`，支持 `'zh-CN'` 及 `'en-US'`）。
- *
- * @param {unknown} lang
- * @returns {'auto'|'zh-CN'|'en-US'}
- */
 function normalizeLanguageSetting(lang) {
   const raw = String(lang ?? '').trim();
   if (!raw) return 'auto';
@@ -178,35 +184,36 @@ function normalizeLanguageSetting(lang) {
   return 'auto';
 }
 
-/**
- * 归一化主题强调色预设键（默认 `'host'` 跟随宿主原生主题）。
- *
- * @param {unknown} accent
- * @returns {'host'|'blue'|'emerald'|'amber'|'violet'|'cyan'|'rose'}
- */
 function normalizeThemeAccent(accent) {
   const clean = String(accent ?? '').trim().toLowerCase();
   return THEME_ACCENT_KEYS.includes(clean) ? /** @type {any} */ (clean) : 'host';
 }
 
-/**
- * 归一化面板字号档位（默认 `'md'` 标准 100%）。
- *
- * @param {unknown} scale
- * @returns {'sm'|'md'|'lg'|'xl'}
- */
 function normalizeFontScale(scale) {
   const clean = String(scale ?? '').trim().toLowerCase();
   return FONT_SCALE_KEYS.includes(clean) ? /** @type {any} */ (clean) : 'md';
 }
 
-/**
- * 归一化模型名称展示模式（`'short'` | `'upstream_compact'` | `'upstream'`），兼容历史 `showUpstreamModel`。
- *
- * @param {unknown} mode
- * @param {unknown} [legacyShowUpstream]
- * @returns {'short'|'upstream_compact'|'upstream'}
- */
+function normalizePanelZoom(zoom) {
+  const num = Number(zoom);
+  if (!Number.isFinite(num) || num <= 0) return DEFAULT_PANEL_ZOOM;
+  let nearest = PANEL_ZOOM_STEPS[0];
+  let bestDiff = Math.abs(num - nearest);
+  for (let i = 1; i < PANEL_ZOOM_STEPS.length; i++) {
+    const diff = Math.abs(num - PANEL_ZOOM_STEPS[i]);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      nearest = PANEL_ZOOM_STEPS[i];
+    }
+  }
+  return nearest;
+}
+
+function normalizeDensity(density) {
+  const clean = String(density ?? '').trim().toLowerCase();
+  return clean === 'compact' ? 'compact' : DEFAULT_PANEL_DENSITY;
+}
+
 function normalizeModelDisplayMode(mode, legacyShowUpstream) {
   const m = String(mode ?? '').trim().toLowerCase();
   if (m === 'upstream' || m === 'raw' || m === 'full') return 'upstream';
@@ -218,45 +225,10 @@ function normalizeModelDisplayMode(mode, legacyShowUpstream) {
   return 'short';
 }
 
-/**
- * 归一化 Orchestrator 系列模型 ID 显示风格（`'compact'` vs `'full'`，默认 `'compact'`）。
- *
- * @param {unknown} mode
- * @returns {'compact'|'full'}
- */
 function normalizeOrchestratorIdMode(mode) {
   return String(mode ?? '').trim().toLowerCase() === 'full' ? 'full' : 'compact';
 }
 
-/**
- * 归一化悬浮主面板宽度模式（`'auto'` | `'custom'`，默认 `'auto'`）。
- *
- * @param {unknown} mode
- * @returns {'auto'|'custom'}
- */
-function normalizePopoverWidthMode(mode) {
-  const m = String(mode ?? '').trim().toLowerCase();
-  return m === 'custom' || m === 'fixed' ? 'custom' : 'auto';
-}
-
-/**
- * 归一化悬浮主面板自定义宽度像素值（范围 `440..1080`，默认 `580`）。
- *
- * @param {unknown} width
- * @returns {number}
- */
-function normalizePopoverWidth(width) {
-  const num = Number(width);
-  if (!Number.isFinite(num) || num <= 0) return DEFAULT_POPOVER_WIDTH;
-  return Math.max(MIN_POPOVER_WIDTH, Math.min(MAX_POPOVER_WIDTH, Math.round(num)));
-}
-
-/**
- * 解析步骤表自定义 Token 组合表达式，支持 `:`、`/`、`,`、`|` 分隔与中英文别名（1~4 项不重复）。
- *
- * @param {unknown} raw
- * @returns {Array<'context'|'in'|'out'|'cache'|'think'|'reply'|'total'>}
- */
 function parseStepTokenComboSegments(raw) {
   const str = String(raw ?? '').trim();
   const out = [];
@@ -277,52 +249,10 @@ function parseStepTokenComboSegments(raw) {
   return out.length > 0 ? out : ['context', 'in', 'cache'];
 }
 
-/**
- * 归一化步骤表自定义 Token 组合格式字符串（如 `'context:new:cache'` -> `'context:in:cache'`）。
- *
- * @param {unknown} raw
- * @returns {string}
- */
 function normalizeStepTokenComboFormat(raw) {
   return parseStepTokenComboSegments(raw).join(':');
 }
 
-/**
- * 归一化插件更新策略枚举（兼容历史 `autoUpdatePlugin` 布尔开关，默认 `'manual'`）。
- *
- * @param {unknown} mode
- * @param {unknown} [legacyAutoUpdate]
- * @returns {'off'|'manual'|'auto'}
- */
-function normalizePluginUpdateMode(mode, legacyAutoUpdate) {
-  const m = String(mode ?? '').trim().toLowerCase();
-  if (m === 'off' || m === 'manual' || m === 'auto') return m;
-  if (legacyAutoUpdate === true) return 'auto';
-  return 'manual';
-}
-
-/**
- * 归一化面板挂载方式枚举（`'dual'` | `'composer'` | `'sidebar'`），兼容历史 `enableWindowOverlay`。
- *
- * @param {unknown} mode
- * @param {unknown} [legacyEnableOverlay]
- * @returns {'dual'|'composer'|'sidebar'}
- */
-function normalizeWindowMountMode(mode, legacyEnableOverlay) {
-  const m = String(mode ?? '').trim().toLowerCase();
-  if (m === 'composer' || m === 'input') return 'composer';
-  if (m === 'sidebar' || m === 'sidebar_only' || m === 'off') return 'sidebar';
-  if (m === 'dual' || m === 'topbar') return 'dual';
-  if (legacyEnableOverlay === false) return 'sidebar';
-  return 'dual';
-}
-
-/**
- * 归一化每周额度统计模式枚举（`'official'` | `'custom_tokens'` | `'custom_cost'`）。
- *
- * @param {unknown} mode
- * @returns {'official'|'custom_tokens'|'custom_cost'}
- */
 function normalizeWeeklyLimitMode(mode) {
   const m = String(mode || '').trim().toLowerCase();
   if (m === 'custom_tokens' || m === 'tokens') return 'custom_tokens';
@@ -330,12 +260,6 @@ function normalizeWeeklyLimitMode(mode) {
   return 'official';
 }
 
-/**
- * 归一化顶栏/输入框胶囊槽位数组（1~5 项动态自添加，默认 3 项，自动清洗历史 `'none'` 与重复项）。
- *
- * @param {unknown} raw
- * @returns {string[]}
- */
 function normalizeTopbarCapsuleSlots(raw) {
   if (!Array.isArray(raw)) {
     return [...DEFAULT_TOPBAR_SLOTS];
@@ -357,13 +281,6 @@ function normalizeTopbarCapsuleSlots(raw) {
   return out;
 }
 
-/**
- * 归一化 CLI 底部状态栏独立槽位配置（`null` 表示自动跟随宽屏默认或自定义顶栏槽位；
- * 支持预设名 `compact` / `balanced` / `full`、逗号分隔列表或数组，保留 1~6 个去重合法槽位）。
- *
- * @param {unknown} raw
- * @returns {string[]|null}
- */
 function normalizeCliStatusLineSlots(raw) {
   if (raw === undefined || raw === null) return null;
   let items = null;
@@ -396,15 +313,6 @@ function normalizeCliStatusLineSlots(raw) {
   return out.length >= MIN_CLI_STATUSLINE_SLOTS ? out : null;
 }
 
-/**
- * 解析当前生效的 CLI 底栏槽位列表：
- * 1. 若用户显式设置了 `cliStatusLineSlots`，优先使用；
- * 2. 若用户自定义了非默认 `topbarCapsuleSlots`，沿用其自定义顺序保持兼容；
- * 3. 否则采用面向宽终端的 5 槽默认组合（速度 / 首字 / 费用 / 配额 / 上下文）。
- *
- * @param {object|null|undefined} settings
- * @returns {string[]}
- */
 function resolveEffectiveCliStatusLineSlots(settings) {
   const customCli = normalizeCliStatusLineSlots(settings?.cliStatusLineSlots);
   if (customCli && customCli.length > 0) {
@@ -420,12 +328,6 @@ function resolveEffectiveCliStatusLineSlots(settings) {
   return [...DEFAULT_CLI_STATUSLINE_SLOTS];
 }
 
-/**
- * 归一化实时监控第一行指标矩阵的槽位与顺序（1~4 项，默认 4 项）。
- *
- * @param {unknown} raw
- * @returns {string[]}
- */
 function normalizeOverviewMetrics(raw) {
   if (!Array.isArray(raw)) {
     return [...DEFAULT_OVERVIEW_METRICS];
@@ -443,12 +345,13 @@ function normalizeOverviewMetrics(raw) {
   return out.length > 0 ? out : ['tps'];
 }
 
-/**
- * 归一化实时监控视图展示的模块及上下顺序（1~4 项，默认 4 项全开）。
- *
- * @param {unknown} raw
- * @returns {string[]}
- */
+function mapOverviewModuleKey(rawKey) {
+  const val = String(rawKey ?? '').trim();
+  if (val === 'quotas') return 'budget';
+  if (val === 'live_tasks') return 'live';
+  return val;
+}
+
 function normalizeOverviewModules(raw) {
   if (!Array.isArray(raw)) {
     return [...DEFAULT_OVERVIEW_MODULES];
@@ -456,43 +359,24 @@ function normalizeOverviewModules(raw) {
   const seen = new Set();
   const out = [];
   for (const item of raw) {
-    const val = String(item ?? '').trim();
-    if (!OVERVIEW_MODULE_KEYS.includes(val) || seen.has(val)) continue;
-    seen.add(val);
-    out.push(val);
+    const mapped = mapOverviewModuleKey(item);
+    if (!OVERVIEW_MODULE_KEYS.includes(mapped) || seen.has(mapped)) continue;
+    seen.add(mapped);
+    out.push(mapped);
     if (out.length >= OVERVIEW_MODULE_KEYS.length) break;
   }
-  return out.length > 0 ? out : ['metrics'];
+  return out.length > 0 ? out : ['budget'];
 }
 
-/**
- * 归一化鼠标悬停速览窗展示的模块及上下顺序（0~4 项，默认 3 项；显式空数组 `[]` 表示禁用悬停弹窗）。
- *
- * @param {unknown} raw
- * @returns {string[]}
- */
-function normalizeHoverModules(raw) {
-  if (!Array.isArray(raw)) {
-    return [...DEFAULT_HOVER_MODULES];
-  }
-  const seen = new Set();
-  const out = [];
-  for (const item of raw) {
-    const val = String(item ?? '').trim();
-    if (!OVERVIEW_MODULE_KEYS.includes(val) || seen.has(val)) continue;
-    seen.add(val);
-    out.push(val);
-    if (out.length >= OVERVIEW_MODULE_KEYS.length) break;
-  }
-  return out;
+function isKnownLegacyOverviewDefault(rawModules) {
+  if (!Array.isArray(rawModules) || rawModules.length === 0) return true;
+  const cleaned = rawModules.map((k) => String(k ?? '').trim()).filter(Boolean);
+  return LEGACY_DEFAULT_OVERVIEW_MODULE_LISTS.some(
+    (legacy) =>
+      legacy.length === cleaned.length && legacy.every((item, idx) => item === cleaned[idx])
+  );
 }
 
-/**
- * 归一化调用明细「按步查看」表格列配置与左右顺序（2~14 列，默认保留现有 7 列）。
- *
- * @param {unknown} raw
- * @returns {string[]}
- */
 function normalizeStepTableColumns(raw) {
   if (!Array.isArray(raw)) {
     return [...DEFAULT_STEP_TABLE_COLUMNS];
@@ -518,12 +402,6 @@ function normalizeStepTableColumns(raw) {
   return out;
 }
 
-/**
- * 归一化独立 Web 服务自动托管端口（`0` 表示关闭自动拉起，合法监听端口范围 `1024..65535`）。
- *
- * @param {unknown} port
- * @returns {number}
- */
 function normalizeStandalonePort(port) {
   const num = Number(port);
   if (!Number.isInteger(num) || num <= 0) return 0;
@@ -531,59 +409,11 @@ function normalizeStandalonePort(port) {
   return 0;
 }
 
-/**
- * 归一化现代化 UI 开关（默认 `true`）。
- *
- * @param {unknown} val
- * @returns {boolean}
- */
-function normalizeModernUi(val) {
-  if (val === undefined || val === null || val === '') return true;
-  if (typeof val === 'string') {
-    const lower = val.trim().toLowerCase();
-    if (lower === 'false' || lower === '0' || lower === 'off') return false;
-    if (lower === 'true' || lower === '1' || lower === 'on') return true;
-    return true;
-  }
-  return Boolean(val);
-}
-
-const CONTEXT_AGENT_MODES = Object.freeze(['main', 'auto']);
-const DEFAULT_CONTEXT_AGENT_MODE = 'main';
-
-const ACCOUNT_QUOTA_REFRESH_MINUTES = Object.freeze([10, 30, 60, 180, 360, 720, 1440]);
-const DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES = 60;
-
-/**
- * 归一化非当前账号的后台配额刷新间隔（分钟，默认 `60` 即 1 小时）。
- *
- * @param {unknown} raw
- * @returns {10|30|60|180|360|720|1440}
- */
-function normalizeAccountQuotaRefreshMinutes(raw) {
-  const num = Number(raw);
-  return ACCOUNT_QUOTA_REFRESH_MINUTES.includes(num)
-    ? /** @type {any} */ (num)
-    : DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES;
-}
-
-/**
- * 归一化顶栏胶囊及悬停速览浮窗的上下文代理来源（默认 `'main'` 锁定主代理，可选 `'auto'` 跟随活跃）。
- *
- * @param {unknown} raw
- * @returns {'main'|'auto'}
- */
 function normalizeContextAgentMode(raw) {
   const val = String(raw || '').trim().toLowerCase();
   return val === 'auto' ? 'auto' : 'main';
 }
 
-/**
- * 归一化配额预占估算开关（默认 `true`）。
- *
- * @param {unknown} val
- * @returns {boolean}
- */
 function normalizeExperimentalQuotaReservation(val) {
   if (val === undefined || val === null || val === '') return true;
   if (typeof val === 'string') {
@@ -594,21 +424,7 @@ function normalizeExperimentalQuotaReservation(val) {
   }
   return Boolean(val);
 }
-
-/**
- * 归一化旧版实验性新 UI 字段（保留兼容，缺省返回 `false`）。
- *
- * @param {unknown} val
- * @returns {boolean}
- */
-function normalizeExperimentalModernUi(val) {
-  if (typeof val === 'string') {
-    const lower = val.trim().toLowerCase();
-    return lower === 'true' || lower === '1' || lower === 'on';
-  }
-  return Boolean(val);
-}
-return { SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeModelDisplayMode, normalizeOrchestratorIdMode, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi };
+return { SETTINGS_SCHEMA_VERSION, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, PANEL_ZOOM_STEPS, DEFAULT_PANEL_ZOOM, PANEL_DENSITY_KEYS, DEFAULT_PANEL_DENSITY, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, LEGACY_DEFAULT_OVERVIEW_MODULE_LISTS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizePanelZoom, normalizeDensity, normalizeModelDisplayMode, normalizeOrchestratorIdMode, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, mapOverviewModuleKey, normalizeOverviewModules, isKnownLegacyOverviewDefault, normalizeStepTableColumns, normalizeStandalonePort, normalizeContextAgentMode, normalizeExperimentalQuotaReservation };
 })();
 
 // --- shared/telemetry-display-rules.mjs ---
@@ -1050,47 +866,17 @@ return { DEFAULT_QUOTA_THRESHOLDS, normalizeQuotaThresholds, resolveQuotaRedline
 })();
 
 // --- shared/window-bridge-protocol.mjs ---
-const { WINDOW_BRIDGE_KEY, WINDOW_BRIDGE_ROUTE_KEY, WINDOW_BRIDGE_ENDPOINT_KEY, WINDOW_BRIDGE_ENDPOINT_HEADER, LOCAL_ENDPOINT_ID, WINDOW_OVERLAY_KEY, CONTEXT_WINDOWS_GLOBAL_KEY, WINDOW_OVERLAY_METHODS, BRIDGE_API_ROUTE_DEFS, BRIDGE_API_PATHS, readInjectedWindowBridge } = (() => {
-const WINDOW_BRIDGE_KEY = '__AGUsageMonitorBridge';
-const WINDOW_BRIDGE_ROUTE_KEY = 'hostRouteCascadeId';
+const { WINDOW_BRIDGE_ENDPOINT_KEY, WINDOW_BRIDGE_ENDPOINT_HEADER, LOCAL_ENDPOINT_ID, BRIDGE_API_ROUTE_DEFS, PULSE_API_ROUTE_DEFS, BRIDGE_API_PATHS } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 const WINDOW_BRIDGE_ENDPOINT_KEY = 'endpointId';
 const WINDOW_BRIDGE_ENDPOINT_HEADER = 'X-Usage-Monitor-Endpoint';
 const LOCAL_ENDPOINT_ID = 'local';
-const WINDOW_OVERLAY_KEY = '__AGUsageMonitorOverlay';
-const CONTEXT_WINDOWS_GLOBAL_KEY = '__AGUsageMonitorContextWindows';
-
-const WINDOW_OVERLAY_METHODS = Object.freeze({
-  ensureAlive: 'ensureAlive',
-  getDockKind: 'getDockKind',
-  getMountMode: 'getMountMode',
-  updateBridge: 'updateBridge',
-  applyMountMode: 'applyMountMode',
-  syncHostRoute: 'syncHostRoute',
-  deliverRpc: 'deliverRpc',
-  dispose: 'dispose',
-});
 
 const BRIDGE_API_ROUTE_DEFS = Object.freeze([
   Object.freeze({ path: '/api/telemetry', method: 'GET', action: 'telemetry' }),
   Object.freeze({ path: '/api/settings', method: 'POST', action: 'settings' }),
-  Object.freeze({ path: '/api/accounts', method: 'GET', action: 'accounts_get' }),
-  Object.freeze({ path: '/api/accounts/update', method: 'POST', action: 'accounts_update' }),
-  Object.freeze({ path: '/api/context-window', method: 'POST', action: 'context_window' }),
   Object.freeze({ path: '/api/settings/reset', method: 'POST', action: 'settings_reset' }),
   Object.freeze({ path: '/api/cache/rebuild', method: 'POST', action: 'cache_rebuild' }),
-  Object.freeze({ path: '/api/cloud-sync', method: 'POST', action: 'cloud_sync' }),
-  Object.freeze({ path: '/api/plugin-update', method: 'POST', action: 'plugin_update' }),
-  Object.freeze({ path: '/api/bridge/relaunch', method: 'POST', action: 'bridge_relaunch' }),
-  Object.freeze({
-    path: '/api/session-migration/catalog',
-    method: 'GET',
-    action: 'session_migration_catalog',
-  }),
-  Object.freeze({
-    path: '/api/session-migration/migrate',
-    method: 'POST',
-    action: 'session_migration_migrate',
-  }),
   Object.freeze({ path: '/api/export-file', method: 'POST', action: 'export_file' }),
   Object.freeze({ path: '/api/reveal-file', method: 'POST', action: 'reveal_file' }),
   Object.freeze({
@@ -1098,79 +884,23 @@ const BRIDGE_API_ROUTE_DEFS = Object.freeze([
     method: 'GET',
     action: 'quota_reservation_log',
   }),
-  Object.freeze({ path: '/api/host-i18n', method: 'GET', action: 'host_i18n_get' }),
-  Object.freeze({ path: '/api/host-i18n', method: 'POST', action: 'host_i18n_action' }),
+  Object.freeze({ path: '/api/local-feeds', method: 'GET', action: 'local_feeds' }),
+  Object.freeze({
+    path: '/api/overlay-diagnostics',
+    method: 'GET',
+    action: 'overlay_diagnostics',
+  }),
+]);
+
+const PULSE_API_ROUTE_DEFS = Object.freeze([
+  Object.freeze({ path: '/pulse/v1/health', method: 'GET', resource: 'health' }),
+  Object.freeze({ path: '/pulse/v1/quota', method: 'GET', resource: 'quota' }),
+  Object.freeze({ path: '/pulse/v1/sessions', method: 'GET', resource: 'sessions' }),
+  Object.freeze({ path: '/pulse/v1/workers', method: 'GET', resource: 'workers' }),
 ]);
 
 const BRIDGE_API_PATHS = Object.freeze(BRIDGE_API_ROUTE_DEFS.map((r) => r.path));
-
-function readInjectedWindowBridge() {
-  return typeof window === 'undefined' ? undefined : window[WINDOW_BRIDGE_KEY];
-}
-return { WINDOW_BRIDGE_KEY, WINDOW_BRIDGE_ROUTE_KEY, WINDOW_BRIDGE_ENDPOINT_KEY, WINDOW_BRIDGE_ENDPOINT_HEADER, LOCAL_ENDPOINT_ID, WINDOW_OVERLAY_KEY, CONTEXT_WINDOWS_GLOBAL_KEY, WINDOW_OVERLAY_METHODS, BRIDGE_API_ROUTE_DEFS, BRIDGE_API_PATHS, readInjectedWindowBridge };
-})();
-
-// --- shared/host-i18n-protocol.mjs ---
-const { HOST_I18N_GLOBAL_KEY, HOST_I18N_API_PATH, HOST_I18N_SCHEMA_VERSION, HOST_I18N_OFF_LOCALE, HOST_I18N_DEFAULT_DEPTH, HOST_I18N_DEPTHS, HOST_I18N_LOCALE_RE, normalizeHostI18nLocale, normalizeHostI18nDepth } = (() => {
-/**
- * @fileoverview Zero-dependency shared protocol constants and normalizers
- * for the decoupled Antigravity Host I18n subsystem.
- */
-
-const HOST_I18N_GLOBAL_KEY = '__AGUsageMonitorHostI18n';
-const HOST_I18N_API_PATH = '/api/host-i18n';
-const HOST_I18N_SCHEMA_VERSION = 1;
-const HOST_I18N_OFF_LOCALE = 'off';
-const HOST_I18N_DEFAULT_DEPTH = 'light';
-const HOST_I18N_DEPTHS = Object.freeze(['light', 'deep']);
-const HOST_I18N_LOCALE_RE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/;
-
-/**
- * Normalizes a host translation locale identifier (`'off'` or canonical BCP-47 tag).
- *
- * @param {unknown} value
- * @returns {string}
- */
-function normalizeHostI18nLocale(value) {
-  const raw = String(value || '').trim();
-  if (!raw) return HOST_I18N_OFF_LOCALE;
-  const lower = raw.toLowerCase();
-  if (
-    lower === 'off' ||
-    lower === 'none' ||
-    lower === 'disabled' ||
-    lower === 'original' ||
-    lower === 'default'
-  ) {
-    return HOST_I18N_OFF_LOCALE;
-  }
-  const normalized = raw.replace(/_/g, '-');
-  if (!HOST_I18N_LOCALE_RE.test(normalized)) {
-    return HOST_I18N_OFF_LOCALE;
-  }
-  const parts = normalized.split('-');
-  return parts
-    .map((part, idx) => {
-      if (idx === 0) return part.toLowerCase();
-      if (part.length === 2) return part.toUpperCase();
-      if (part.length === 4) return part[0].toUpperCase() + part.slice(1).toLowerCase();
-      return part;
-    })
-    .join('-');
-}
-
-/**
- * Normalizes translation depth (`'light'` or `'deep'`).
- *
- * @param {unknown} value
- * @returns {'light'|'deep'}
- */
-function normalizeHostI18nDepth(value) {
-  const lower = String(value || '').trim().toLowerCase();
-  if (lower === 'deep' || lower === 'full') return 'deep';
-  return HOST_I18N_DEFAULT_DEPTH;
-}
-return { HOST_I18N_GLOBAL_KEY, HOST_I18N_API_PATH, HOST_I18N_SCHEMA_VERSION, HOST_I18N_OFF_LOCALE, HOST_I18N_DEFAULT_DEPTH, HOST_I18N_DEPTHS, HOST_I18N_LOCALE_RE, normalizeHostI18nLocale, normalizeHostI18nDepth };
+return { WINDOW_BRIDGE_ENDPOINT_KEY, WINDOW_BRIDGE_ENDPOINT_HEADER, LOCAL_ENDPOINT_ID, BRIDGE_API_ROUTE_DEFS, PULSE_API_ROUTE_DEFS, BRIDGE_API_PATHS };
 })();
 
 // --- src/icons/svgRegistry.js ---
@@ -6420,13 +6150,15 @@ return { STEP_LOW_CACHE_MIN_PROMPT_TOKENS, STEP_LOW_CACHE_MAX_PCT, STEP_SLOW_TTF
 
 // --- src/core/settingsBackup.js ---
 const { triggerBlobDownload, triggerTextFileDownload, buildExportableSettingsJson, parseImportedSettingsJson } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 偏好设置便携 JSON 备份及恢复工具 (`settingsBackup.js`).
- * 通过单一声明式字段描述符表同时驱动导出与导入归一化，消除双遍手写 30 个键的漏同步风险。
+ * 通过单一声明式字段描述符表同时驱动导出与导入归一化。
  */
 
 
-const SETTINGS_BACKUP_SCHEMA = 'antigravity-usage-monitor.settings';
+const SETTINGS_BACKUP_SCHEMA = 'agy-pulse.settings';
+const LEGACY_SETTINGS_BACKUP_SCHEMA = 'antigravity-usage-monitor.settings';
 const MAX_SETTINGS_IMPORT_BYTES = 128 * 1024;
 
 function sanitizePositiveBudgetNum(val) {
@@ -6434,14 +6166,6 @@ function sanitizePositiveBudgetNum(val) {
   return Number.isFinite(num) && num > 0 ? num : null;
 }
 
-/**
- * 在浏览器端通过内存 Blob 触发文件下载（统一承载文本与二进制载荷）。
- *
- * @param {string} filename
- * @param {BlobPart} blobPart
- * @param {string} [mimeType]
- * @returns {boolean}
- */
 function triggerBlobDownload(
   filename,
   blobPart,
@@ -6476,14 +6200,6 @@ function triggerBlobDownload(
   }
 }
 
-/**
- * 在浏览器端通过内存 Blob 触发文本文件下载。
- *
- * @param {string} filename
- * @param {string} content
- * @param {string} [mimeType]
- * @returns {boolean}
- */
 function triggerTextFileDownload(
   filename,
   content,
@@ -6539,18 +6255,9 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
   normField('language', normalizeLanguageSetting),
   normField('themeAccent', normalizeThemeAccent),
   normField('fontScale', normalizeFontScale),
-  {
-    exportTo: (src, out) => {
-      out.modernUi = src.modernUi !== undefined ? normalizeModernUi(src.modernUi) : true;
-    },
-    importTo: (src, hasKey, patch) => {
-      if (hasKey('modernUi')) {
-        const val = normalizeModernUi(src.modernUi);
-        patch.modernUi = val;
-        patch.experimentalModernUi = val;
-      }
-    },
-  },
+  normField('panelZoom', normalizePanelZoom),
+  normField('density', normalizeDensity),
+  normField('quotaThresholds', normalizeQuotaThresholds),
   normField('weeklyLimitMode', normalizeWeeklyLimitMode),
   positiveBudgetField('weeklyTokenBudget', 150000000),
   positiveBudgetField('weeklyCostBudget', 100),
@@ -6569,39 +6276,12 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
     },
   },
   normField('orchestratorIdMode', normalizeOrchestratorIdMode),
-  {
-    exportTo: (src, out) => {
-      out.pluginUpdateMode = normalizePluginUpdateMode(src.pluginUpdateMode, src.autoUpdatePlugin);
-    },
-    importTo: (src, hasKey, patch) => {
-      if (hasKey('pluginUpdateMode') || hasKey('autoUpdatePlugin')) {
-        const mode = normalizePluginUpdateMode(src.pluginUpdateMode, src.autoUpdatePlugin);
-        patch.pluginUpdateMode = mode;
-        patch.autoUpdatePlugin = mode === 'auto';
-      }
-    },
-  },
-  {
-    exportTo: (src, out) => {
-      out.windowMountMode = normalizeWindowMountMode(src.windowMountMode, src.enableWindowOverlay);
-    },
-    importTo: (src, hasKey, patch) => {
-      if (hasKey('windowMountMode') || hasKey('enableWindowOverlay')) {
-        const mode = normalizeWindowMountMode(src.windowMountMode, src.enableWindowOverlay);
-        patch.windowMountMode = mode;
-        patch.enableWindowOverlay = mode !== 'sidebar';
-      }
-    },
-  },
-  normField('popoverWidthMode', normalizePopoverWidthMode),
-  normField('popoverWidth', normalizePopoverWidth),
   boolField('enableCliStatusLine', true),
   normField('cliStatusLineSlots', normalizeCliStatusLineSlots),
   normField('standalonePort', normalizeStandalonePort),
   boolField('showTopbarMultiSession', true),
   normField('contextAgentMode', normalizeContextAgentMode),
   arrayField('topbarCapsuleSlots', normalizeTopbarCapsuleSlots),
-  arrayField('hoverModules', normalizeHoverModules),
   arrayField('overviewModules', normalizeOverviewModules),
   arrayField('overviewMetrics', normalizeOverviewMetrics),
   boolField('showStepTurnRail', false),
@@ -6611,15 +6291,8 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
   normField('stepTokenComboFormat', normalizeStepTokenComboFormat),
   arrayField('stepTableColumns', normalizeStepTableColumns),
   normField('experimentalQuotaReservation', normalizeExperimentalQuotaReservation),
-  normField('accountQuotaRefreshMinutes', normalizeAccountQuotaRefreshMinutes),
 ]);
 
-/**
- * 将当前用户偏好设置序列化为跨设备可迁移的安全 JSON 备份文本（仅包含便携偏好项，不包含凭证或高风险覆盖开关）。
- *
- * @param {object} [settings={}]
- * @returns {string}
- */
 function buildExportableSettingsJson(settings = {}) {
   const src = settings && typeof settings === 'object' ? settings : {};
   const outSettings = {};
@@ -6628,19 +6301,13 @@ function buildExportableSettingsJson(settings = {}) {
   }
   const payload = {
     schema: SETTINGS_BACKUP_SCHEMA,
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     settings: outSettings,
   };
   return `${JSON.stringify(payload, null, 2)}\n`;
 }
 
-/**
- * 校验并解析导入的偏好设置 JSON，仅提取并归一化白名单内的便携配置项。
- *
- * @param {string} rawText
- * @returns {{ ok: true, patch: object, appliedCount: number } | { ok: false, errorCode: string }}
- */
 function parseImportedSettingsJson(rawText) {
   if (typeof rawText !== 'string' || !rawText.trim() || rawText.length > MAX_SETTINGS_IMPORT_BYTES) {
     return { ok: false, errorCode: 'invalid_json' };
@@ -6657,7 +6324,11 @@ function parseImportedSettingsJson(rawText) {
 
   const hasWrappedSettings =
     parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings);
-  if (parsed.schema !== undefined && parsed.schema !== SETTINGS_BACKUP_SCHEMA) {
+  if (
+    parsed.schema !== undefined &&
+    parsed.schema !== SETTINGS_BACKUP_SCHEMA &&
+    parsed.schema !== LEGACY_SETTINGS_BACKUP_SCHEMA
+  ) {
     return { ok: false, errorCode: 'invalid_schema' };
   }
   const src = hasWrappedSettings ? parsed.settings : parsed;
@@ -8899,11 +8570,12 @@ return { escapeCsvCell, sanitizeExportFilename, buildConsumptionExportBaseName, 
 })();
 
 // --- src/core/httpClient.js ---
-const { abortSidecarApiKey, getWindowBridgeConfig, isWindowOverlayMode, deliverCdpBridgeResponses, callSidecarApi } = (() => {
+const { abortSidecarApiKey, isWindowOverlayMode, callSidecarApi } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Async HTTP client with AbortController cancellation for stale
- * polling requests, concurrent GET deduplication, and dual-mode transport
- * (Sidecar Webview `window.sidecar.fetch` + Main Window Loopback Bridge).
+ * polling requests and concurrent GET deduplication across Sidecar Webview
+ * (`window.sidecar.fetch`) and Standalone Web (`window.fetch`).
  */
 
 
@@ -8919,122 +8591,13 @@ function abortSidecarApiKey(abortKey) {
   }
 }
 
-/**
- * 读取主窗口双栖模式下注入的本地桥接配置（`port`、`token`、`bundleVersion`、`stylesCss`）。
- *
- * @returns {{ port: number, token: string, bundleVersion?: string, stylesCss?: string } | null}
- */
-function getWindowBridgeConfig() {
-  const br = readInjectedWindowBridge();
-  const port = Number(br?.port || 0);
-  if (br && Number.isInteger(port) && port > 0 && typeof br.token === 'string' && br.token) {
-    return br;
-  }
-  return null;
-}
-
-/**
- * 判断当前脚本是否以双栖悬浮模式运行在宿主主聊天窗口内（而非右侧辅助栏 Webview）。
- *
- * @returns {boolean}
- */
 function isWindowOverlayMode() {
-  if (typeof window === 'undefined') return false;
-  if (window.sidecar?.fetch) return false;
-  return Boolean(getWindowBridgeConfig());
+  return false;
 }
 
-/**
- * 接收 Sidecar 通过 CDP `Runtime.evaluate` 批量投递的 RPC 响应，完成因 CSP/代理解除 HTTP 直连时的兜底请求。
- *
- * @param {Array<{ id: string, ok: boolean, status?: number, data?: any, error?: string }>} responses
- * @returns {number}
- */
-function deliverCdpBridgeResponses(responses) {
-  const br = getWindowBridgeConfig();
-  if (!br || !(br.rpcPending instanceof Map) || !Array.isArray(responses)) return 0;
-  let delivered = 0;
-  for (const item of responses) {
-    const entry = br.rpcPending.get(item?.id);
-    if (!entry) continue;
-    br.rpcPending.delete(item.id);
-    delivered += 1;
-    if (item.ok) {
-      entry.resolve(item.data);
-    } else {
-      entry.reject(new Error(item.error || `HTTP ${item.status || 500}`));
-    }
-  }
-  return delivered;
-}
-
-function callViaCdpBridge(bridge, path, { method, body, signal, cdpTimeoutMs }) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      const abortErr = new Error('Request aborted');
-      abortErr.name = 'AbortError';
-      reject(abortErr);
-      return;
-    }
-    if (!Array.isArray(bridge.rpcQueue)) bridge.rpcQueue = [];
-    if (!(bridge.rpcPending instanceof Map)) bridge.rpcPending = new Map();
-
-    const reqId = `rpc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const cleanupQueueItem = () => {
-      if (!Array.isArray(bridge.rpcQueue)) return;
-      const idx = bridge.rpcQueue.findIndex((item) => item?.id === reqId);
-      if (idx >= 0) bridge.rpcQueue.splice(idx, 1);
-    };
-
-    const timeoutId = setTimeout(() => {
-      bridge.rpcPending.delete(reqId);
-      cleanupQueueItem();
-      reject(new Error('CDP bridge timeout'));
-    }, cdpTimeoutMs);
-
-    const onAbort = () => {
-      clearTimeout(timeoutId);
-      bridge.rpcPending.delete(reqId);
-      cleanupQueueItem();
-      const abortErr = new Error('Request aborted');
-      abortErr.name = 'AbortError';
-      reject(abortErr);
-    };
-    if (signal) {
-      signal.addEventListener('abort', onAbort, { once: true });
-    }
-
-    bridge.rpcPending.set(reqId, {
-      resolve: (data) => {
-        clearTimeout(timeoutId);
-        if (signal) signal.removeEventListener('abort', onAbort);
-        resolve(data);
-      },
-      reject: (err) => {
-        clearTimeout(timeoutId);
-        if (signal) signal.removeEventListener('abort', onAbort);
-        reject(err);
-      },
-    });
-
-    if (bridge.rpcQueue.length >= 16) {
-      const dropped = bridge.rpcQueue.shift();
-      if (dropped?.id) {
-        const stale = bridge.rpcPending.get(dropped.id);
-        bridge.rpcPending.delete(dropped.id);
-        stale?.reject(new Error('CDP queue superseded'));
-      }
-    }
-    bridge.rpcQueue.push({ id: reqId, path, method, body });
-  });
-}
-
-async function callSidecarApi(path, { method = 'GET', body, abortKey = '', cdpTimeoutMs = 3500 } = {}) {
+async function callSidecarApi(path, { method = 'GET', body, abortKey = '' } = {}) {
   const upperMethod = method.toUpperCase();
-  const activeEndpointId =
-    String(getWindowBridgeConfig()?.[WINDOW_BRIDGE_ENDPOINT_KEY] || LOCAL_ENDPOINT_ID).trim() ||
-    LOCAL_ENDPOINT_ID;
-  const dedupKey = upperMethod === 'GET' && !abortKey ? `${activeEndpointId}::${path}` : '';
+  const dedupKey = upperMethod === 'GET' && !abortKey ? `${LOCAL_ENDPOINT_ID}::${path}` : '';
 
   if (dedupKey && inFlightGets.has(dedupKey)) {
     return inFlightGets.get(dedupKey);
@@ -9052,39 +8615,15 @@ async function callSidecarApi(path, { method = 'GET', body, abortKey = '', cdpTi
     signal = requestController.signal;
   }
 
-  const ensureEndpointUnchanged = (targetBridge) => {
-    if (!targetBridge) return;
-    const currentEndpointId =
-      String(targetBridge[WINDOW_BRIDGE_ENDPOINT_KEY] || LOCAL_ENDPOINT_ID).trim() ||
-      LOCAL_ENDPOINT_ID;
-    if (currentEndpointId !== activeEndpointId) {
-      const switchErr = new Error('Bridge endpoint switched');
-      switchErr.name = 'AbortError';
-      throw switchErr;
-    }
-  };
-
-  const execHttpOnce = async (activeBridge) => {
-    ensureEndpointUnchanged(activeBridge);
+  const execHttpOnce = async () => {
     const sidecar = typeof window !== 'undefined' ? window.sidecar : null;
     const fetchFn = sidecar?.fetch
       ? sidecar.fetch.bind(sidecar)
       : typeof window !== 'undefined' && typeof window.fetch === 'function'
         ? window.fetch.bind(window)
         : globalThis.fetch.bind(globalThis);
-    const requestUrl = activeBridge ? `http://127.0.0.1:${activeBridge.port}${path}` : path;
-    const headers = {};
-    if (body !== undefined || !activeBridge) {
-      headers['Content-Type'] = 'application/json';
-    }
-    if (activeBridge) {
-      headers['X-Usage-Monitor-Token'] = activeBridge.token;
-      const epId = String(activeBridge[WINDOW_BRIDGE_ENDPOINT_KEY] || '').trim();
-      if (epId && epId !== LOCAL_ENDPOINT_ID) {
-        headers[WINDOW_BRIDGE_ENDPOINT_HEADER] = epId;
-      }
-    }
-    const res = await fetchFn(requestUrl, {
+    const headers = { 'Content-Type': 'application/json' };
+    const res = await fetchFn(path, {
       method: upperMethod,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -9107,63 +8646,23 @@ async function callSidecarApi(path, { method = 'GET', body, abortKey = '', cdpTi
       httpErr.retryable = Boolean(data?.retryable);
       throw httpErr;
     }
-    if (activeBridge) {
-      activeBridge.transportMode = 'http';
-    }
     return data;
   };
 
-  const fallbackViaCdpWithRecovery = async (initialBridge) => {
-    initialBridge.transportMode = 'cdp';
-    try {
-      return await callViaCdpBridge(initialBridge, path, {
-        method: upperMethod,
-        body,
-        signal,
-        cdpTimeoutMs,
-      });
-    } catch (cdpErr) {
-      if (signal?.aborted || cdpErr?.name === 'AbortError') {
-        throw cdpErr;
-      }
-      // 热更新或守护重启期间若 CDP 尚未轮询投递，自动重置回 HTTP 并用最新桥接端口重试一次；
-      // 但若端点已切换（例如本地 <-> SSH），绝不将旧端点请求重放至新端点
-      const latestBridge = getWindowBridgeConfig() || initialBridge;
-      ensureEndpointUnchanged(latestBridge);
-      latestBridge.transportMode = 'http';
-      return execHttpOnce(latestBridge);
-    }
-  };
-
   const runRequest = async () => {
-    const sidecar = typeof window !== 'undefined' ? window.sidecar : null;
-    const bridge = !sidecar?.fetch ? getWindowBridgeConfig() : null;
-    if (bridge && bridge.transportMode === 'cdp') {
-      return fallbackViaCdpWithRecovery(bridge);
-    }
-
     try {
-      return await execHttpOnce(bridge);
+      return await execHttpOnce();
     } catch (fetchErr) {
       if (signal?.aborted || fetchErr?.name === 'AbortError') {
         throw fetchErr;
       }
-      if (!bridge) {
-        // 辅助栏 Webview 在 Worker 热替换瞬间若有极短暂波动，延迟 180ms 自动无感重试一次
-        if (upperMethod === 'GET') {
-          await new Promise((r) => setTimeout(r, 180));
-          if (!signal?.aborted) {
-            return execHttpOnce(null);
-          }
+      if (upperMethod === 'GET') {
+        await new Promise((r) => setTimeout(r, 180));
+        if (!signal?.aborted) {
+          return execHttpOnce();
         }
-        throw fetchErr;
       }
-      // 仅在网络/CORS 阻断（无 HTTP 状态码）或桥接令牌失配（403）时切换至 CDP 兜底；
-      // 业务/初始化状态码（如 503 Remote endpoint initializing、400、500）保持 HTTP 通道等待正常重试。
-      if (fetchErr?.httpStatus && fetchErr.httpStatus !== 403) {
-        throw fetchErr;
-      }
-      return fallbackViaCdpWithRecovery(bridge);
+      throw fetchErr;
     }
   };
 
@@ -9181,7 +8680,7 @@ async function callSidecarApi(path, { method = 'GET', body, abortKey = '', cdpTi
   }
   return promise;
 }
-return { abortSidecarApiKey, getWindowBridgeConfig, isWindowOverlayMode, deliverCdpBridgeResponses, callSidecarApi };
+return { abortSidecarApiKey, isWindowOverlayMode, callSidecarApi };
 })();
 
 // --- src/store/uiStore.js ---
@@ -9251,6 +8750,7 @@ return { getViewTabs, uiStore, showUiToast, dismissUiToast, getVisibleMonitorVie
 
 // --- src/core/fileExportClient.js ---
 const { revealExportedFile, exportTextFileWithFeedback, exportBinaryFileWithFeedback, copyTextWithFeedback } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 统一文本/二进制文件导出及剪贴板复制客户端 (`fileExportClient.js`)。
  * 优先调用本机后端 `/api/export-file` 落盘到用户 Downloads（或插件 `.data/exports`）并返回真实绝对路径，
@@ -9261,7 +8761,7 @@ const { revealExportedFile, exportTextFileWithFeedback, exportBinaryFileWithFeed
 
 function isHostEmbeddedWebview() {
   if (typeof window === 'undefined') return false;
-  return Boolean(window.sidecar?.fetch) || isWindowOverlayMode();
+  return Boolean(window.sidecar?.fetch);
 }
 
 function getPickerTypesForFilename(filename, mimeType) {
@@ -9521,163 +9021,16 @@ async function copyTextWithFeedback(text, successMessage) {
 return { revealExportedFile, exportTextFileWithFeedback, exportBinaryFileWithFeedback, copyTextWithFeedback };
 })();
 
-// --- src/core/hostI18nClient.js ---
-const { fetchHostI18nStatus, refreshHostI18nManifest, selectHostI18nLanguage, updateHostI18nDepth, installOrUpdateHostI18nPack, removeHostI18nPack, collectHostI18nUntranslated } = (() => {
-/**
- * @fileoverview Decoupled HTTP/CDP client for `/api/host-i18n`.
- * Completely independent from `telemetryStore.js`.
- */
-
-
-async function fetchHostI18nStatus() {
-  return callSidecarApi(HOST_I18N_API_PATH, {
-    method: 'GET',
-    abortKey: 'host-i18n-get',
-    cdpTimeoutMs: 12000,
-  });
-}
-
-async function refreshHostI18nManifest() {
-  return callSidecarApi(HOST_I18N_API_PATH, {
-    method: 'POST',
-    body: { action: 'refresh_manifest' },
-    cdpTimeoutMs: 18000,
-  });
-}
-
-async function selectHostI18nLanguage(locale, depth) {
-  return callSidecarApi(HOST_I18N_API_PATH, {
-    method: 'POST',
-    body: {
-      action: 'select',
-      locale: normalizeHostI18nLocale(locale),
-      ...(depth !== undefined ? { depth: normalizeHostI18nDepth(depth) } : {}),
-    },
-    cdpTimeoutMs: 22000,
-  });
-}
-
-async function updateHostI18nDepth(depth) {
-  return callSidecarApi(HOST_I18N_API_PATH, {
-    method: 'POST',
-    body: {
-      action: 'set_depth',
-      depth: normalizeHostI18nDepth(depth),
-    },
-    cdpTimeoutMs: 10000,
-  });
-}
-
-async function installOrUpdateHostI18nPack(locale) {
-  return callSidecarApi(HOST_I18N_API_PATH, {
-    method: 'POST',
-    body: {
-      action: 'update',
-      locale: normalizeHostI18nLocale(locale),
-    },
-    cdpTimeoutMs: 22000,
-  });
-}
-
-async function removeHostI18nPack(locale) {
-  return callSidecarApi(HOST_I18N_API_PATH, {
-    method: 'POST',
-    body: {
-      action: 'remove',
-      locale: normalizeHostI18nLocale(locale),
-    },
-    cdpTimeoutMs: 10000,
-  });
-}
-
-async function collectHostI18nUntranslated() {
-  return callSidecarApi(HOST_I18N_API_PATH, {
-    method: 'POST',
-    body: { action: 'collect_untranslated' },
-    cdpTimeoutMs: 15000,
-  });
-}
-return { fetchHostI18nStatus, refreshHostI18nManifest, selectHostI18nLanguage, updateHostI18nDepth, installOrUpdateHostI18nPack, removeHostI18nPack, collectHostI18nUntranslated };
-})();
-
 // --- src/store/telemetryStore.js ---
-const { extractHostRouteCascadeId, telemetryStore, clearConsumptionRangeCache, clearConversationViewCache, CLIENT_TOPBAR_SLOT_KEYS, DEFAULT_CLIENT_TOPBAR_SLOTS, DEFAULT_CLIENT_CONTEXT_AGENT_MODE, CLIENT_CLI_STATUSLINE_PRESETS, DEFAULT_CLIENT_CLI_STATUSLINE_SLOTS, CLIENT_OVERVIEW_MODULE_KEYS, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, CLIENT_OVERVIEW_METRIC_KEYS, DEFAULT_CLIENT_OVERVIEW_METRICS, CLIENT_STEP_COLUMN_KEYS, DEFAULT_CLIENT_STEP_COLUMNS, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, MIN_CLIENT_POPOVER_WIDTH, MAX_CLIENT_POPOVER_WIDTH, DEFAULT_CLIENT_POPOVER_WIDTH, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientExperimentalQuotaReservation, normalizeClientAccountQuotaRefreshMinutes, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, resolveEffectiveClientCliStatusLineSlots, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, selectConsumptionCyclePool, prefetchConsumptionPresets, saveSettingsPatch, saveModelContextWindow, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerCliStatusLineAction, fetchSessionMigrationCatalog, fetchQuotaReservationLog, executeSessionMigration, triggerPluginUpdate, startAsyncTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform } = (() => {
+const { extractHostRouteCascadeId, telemetryStore, clearConsumptionRangeCache, clearConversationViewCache, CLIENT_TOPBAR_SLOT_KEYS, DEFAULT_CLIENT_TOPBAR_SLOTS, DEFAULT_CLIENT_CONTEXT_AGENT_MODE, CLIENT_CLI_STATUSLINE_PRESETS, DEFAULT_CLIENT_CLI_STATUSLINE_SLOTS, CLIENT_OVERVIEW_MODULE_KEYS, DEFAULT_CLIENT_OVERVIEW_MODULES, CLIENT_OVERVIEW_METRIC_KEYS, DEFAULT_CLIENT_OVERVIEW_METRICS, CLIENT_STEP_COLUMN_KEYS, DEFAULT_CLIENT_STEP_COLUMNS, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, CLIENT_PANEL_ZOOM_STEPS, DEFAULT_CLIENT_PANEL_ZOOM, CLIENT_PANEL_DENSITY_KEYS, DEFAULT_CLIENT_PANEL_DENSITY, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientExperimentalQuotaReservation, normalizeClientCliStatusLineSlots, normalizeClientPanelZoom, normalizeClientDensity, getDefaultCtxInspectorAgentId, resolveEffectiveClientCliStatusLineSlots, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientOrchestratorIdMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, selectConsumptionCyclePool, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, fetchQuotaReservationLog, fetchLocalFeeds, fetchOverlayDiagnostics, startAsyncTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Reactive telemetry store with async non-overlapping poll scheduler
  * and granular slice updates.
  */
 
 
-const CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * 在主窗口双栖模式下，提取当前正在浏览的会话 ID：
- * 1. 优先解析 Antigravity 2.0 路由路径 `/c/<uuid>`；
- * 2. 在 Antigravity IDE (`workbench.html`) 无路径路由时，回退读取活跃对话视图
- *    `[data-testid="conversation-view"][data-cascade-id]` 或侧栏选中项。
- *
- * @returns {string}
- */
 function extractHostRouteCascadeId() {
-  if (typeof window === 'undefined' || !isWindowOverlayMode()) return '';
-  const pathname = String(window.location?.pathname || '');
-  const m = pathname.match(/^\/c\/([a-f0-9-]{36})(?:\/|$)/i);
-  if (m && CASCADE_UUID_RE.test(m[1])) {
-    return m[1];
-  }
-  const extBridgeRouteId = String(readInjectedWindowBridge()?.[WINDOW_BRIDGE_ROUTE_KEY] || '').trim();
-  if (extBridgeRouteId && CASCADE_UUID_RE.test(extBridgeRouteId)) {
-    return extBridgeRouteId;
-  }
-  try {
-    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') {
-      return '';
-    }
-    const selectedRow = document.querySelector(
-      '[data-testid^="conversation-row-"][data-selected="true"][data-cascade-id]'
-    );
-    const selectedRowId = String(selectedRow?.getAttribute?.('data-cascade-id') || '').trim();
-
-    if (typeof document.querySelectorAll === 'function') {
-      const views = document.querySelectorAll('[data-testid="conversation-view"][data-cascade-id]');
-      const visibleIds = [];
-      let focusedId = '';
-      const activeEl = document.activeElement || null;
-      for (const viewEl of views) {
-        const cid = String(viewEl?.getAttribute?.('data-cascade-id') || '').trim();
-        if (!CASCADE_UUID_RE.test(cid)) continue;
-        if (viewEl.hasAttribute?.('hidden')) continue;
-        if (viewEl.getBoundingClientRect) {
-          const r = viewEl.getBoundingClientRect();
-          if (r.width <= 0 && r.height <= 0) continue;
-        }
-        visibleIds.push(cid);
-        if (activeEl && viewEl.contains?.(activeEl)) {
-          focusedId = cid;
-        }
-      }
-      if (focusedId) return focusedId;
-      if (
-        selectedRowId &&
-        CASCADE_UUID_RE.test(selectedRowId) &&
-        visibleIds.some((id) => id.toLowerCase() === selectedRowId.toLowerCase())
-      ) {
-        return selectedRowId;
-      }
-      if (visibleIds.length > 0) return visibleIds[0];
-    }
-
-    const singleView = document.querySelector('[data-testid="conversation-view"][data-cascade-id]');
-    const singleViewId = String(singleView?.getAttribute?.('data-cascade-id') || '').trim();
-    if (CASCADE_UUID_RE.test(singleViewId)) {
-      return singleViewId;
-    }
-    if (CASCADE_UUID_RE.test(selectedRowId)) {
-      return selectedRowId;
-    }
-  } catch {
-    // 忽略宿主 DOM 查询异常
-  }
   return '';
 }
 
@@ -9686,7 +9039,7 @@ const initialConversationId =
 
 const telemetryStore = createReactiveStore({
   selectedConversationId: initialConversationId,
-  hostRouteConversationId: extractHostRouteCascadeId(),
+  hostRouteConversationId: '',
   selectedTimeRange: 'today',
   selectedCyclePool: 'all',
   customStartMs: Date.now() - 24 * 3600 * 1000,
@@ -9694,6 +9047,7 @@ const telemetryStore = createReactiveStore({
   syncState: 'idle', // 'idle' | 'syncing' | 'synced' | 'error'
   minuteTick: 0,
   telemetry: null,
+  localFeeds: null,
 });
 
 let pollTimer = null;
@@ -9728,8 +9082,7 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
   'weeklyLimitMode',
   'weeklyTokenBudget',
   'weeklyCostBudget',
-  'windowMountMode',
-  'enableWindowOverlay',
+  'quotaThresholds',
 ]);
 
 function makeConsumptionRangeCacheKey(
@@ -10018,60 +9371,35 @@ const CLIENT_CLI_STATUSLINE_PRESETS = CLI_STATUSLINE_PRESETS;
 const DEFAULT_CLIENT_CLI_STATUSLINE_SLOTS = DEFAULT_CLI_STATUSLINE_SLOTS;
 const CLIENT_OVERVIEW_MODULE_KEYS = OVERVIEW_MODULE_KEYS;
 const DEFAULT_CLIENT_OVERVIEW_MODULES = DEFAULT_OVERVIEW_MODULES;
-const DEFAULT_CLIENT_HOVER_MODULES = DEFAULT_HOVER_MODULES;
 const CLIENT_OVERVIEW_METRIC_KEYS = OVERVIEW_METRIC_KEYS;
 const DEFAULT_CLIENT_OVERVIEW_METRICS = DEFAULT_OVERVIEW_METRICS;
 const CLIENT_STEP_COLUMN_KEYS = STEP_TABLE_COLUMN_KEYS;
 const DEFAULT_CLIENT_STEP_COLUMNS = DEFAULT_STEP_TABLE_COLUMNS;
 const DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT = DEFAULT_STEP_TOKEN_COMBO_FORMAT;
-const MIN_CLIENT_POPOVER_WIDTH = MIN_POPOVER_WIDTH;
-const MAX_CLIENT_POPOVER_WIDTH = MAX_POPOVER_WIDTH;
-const DEFAULT_CLIENT_POPOVER_WIDTH = DEFAULT_POPOVER_WIDTH;
+const CLIENT_PANEL_ZOOM_STEPS = PANEL_ZOOM_STEPS;
+const DEFAULT_CLIENT_PANEL_ZOOM = DEFAULT_PANEL_ZOOM;
+const CLIENT_PANEL_DENSITY_KEYS = PANEL_DENSITY_KEYS;
+const DEFAULT_CLIENT_PANEL_DENSITY = DEFAULT_PANEL_DENSITY;
 
 const parseClientStepTokenComboSegments = parseStepTokenComboSegments;
 const normalizeClientStepTokenComboFormat = normalizeStepTokenComboFormat;
-const normalizeClientPopoverWidthMode = normalizePopoverWidthMode;
-const normalizeClientPopoverWidth = normalizePopoverWidth;
 const normalizeClientModelDisplayMode = normalizeModelDisplayMode;
 const normalizeClientTopbarSlots = normalizeTopbarCapsuleSlots;
 const normalizeClientContextAgentMode = normalizeContextAgentMode;
 const normalizeClientExperimentalQuotaReservation = normalizeExperimentalQuotaReservation;
-const normalizeClientAccountQuotaRefreshMinutes = normalizeAccountQuotaRefreshMinutes;
 const normalizeClientCliStatusLineSlots = normalizeCliStatusLineSlots;
+const normalizeClientPanelZoom = normalizePanelZoom;
+const normalizeClientDensity = normalizeDensity;
 
-/**
- * 根据偏好设置返回默认上下文代理目标（`'main'` 锁定主代理，`'auto'` 跟随活跃）。
- *
- * @param {Record<string, any>|null|undefined} settings
- * @returns {'main'|'auto'}
- */
 function getDefaultCtxInspectorAgentId(settings) {
   return normalizeContextAgentMode(settings?.contextAgentMode) === 'auto' ? 'auto' : 'main';
 }
 
-/**
- * 计算顶栏挂载胶囊及悬停速览浮窗应使用的上下文代理目标：
- * - 当 `contextAgentMode === 'main'`（默认）时始终锁定 `'main'`，不被后台子代理或面板临时点选带偏；
- * - 当 `contextAgentMode === 'auto'` 时跟随面板当前 `ctxInspectorAgentId`（含手动点选 `主`）。
- *
- * @param {Record<string, any>|null|undefined} telemetry
- * @param {string} [ctxInspectorAgentId='auto']
- * @returns {string}
- */
-function resolveOverlayCtxInspectorAgentId(telemetry, ctxInspectorAgentId = 'auto') {
-  if (normalizeContextAgentMode(telemetry?.settings?.contextAgentMode) === 'main') {
-    return 'main';
-  }
-  return ctxInspectorAgentId || 'auto';
-}
 const resolveEffectiveClientCliStatusLineSlots = resolveEffectiveCliStatusLineSlots;
-const normalizeClientHoverModules = normalizeHoverModules;
 const normalizeClientOverviewModules = normalizeOverviewModules;
 const normalizeClientOverviewMetrics = normalizeOverviewMetrics;
 const normalizeClientStepColumns = normalizeStepTableColumns;
-const normalizeClientUpdateMode = normalizePluginUpdateMode;
 const normalizeClientOrchestratorIdMode = normalizeOrchestratorIdMode;
-const normalizeClientWindowMountMode = normalizeWindowMountMode;
 
 function isEquivalentTelemetry(prev, next) {
   if (!prev || !next) return false;
@@ -10086,7 +9414,6 @@ function isEquivalentTelemetry(prev, next) {
     }
     return true;
   };
-  // 1. 比对系统设置项（外观语言/主题/字号、模型显示策略、更新策略、挂载与结构布局配置）
   const pAct = prev.activeConversation;
   const nAct = next.activeConversation;
   const pSet = prev.settings;
@@ -10095,35 +9422,13 @@ function isEquivalentTelemetry(prev, next) {
   if ((pSet?.language ?? 'auto') !== (nSet?.language ?? 'auto')) return false;
   if ((pSet?.themeAccent ?? 'host') !== (nSet?.themeAccent ?? 'host')) return false;
   if ((pSet?.fontScale ?? 'md') !== (nSet?.fontScale ?? 'md')) return false;
-  if (resolveSettingsModernUi(pSet) !== resolveSettingsModernUi(nSet)) return false;
+  if (normalizePanelZoom(pSet?.panelZoom) !== normalizePanelZoom(nSet?.panelZoom)) return false;
+  if (normalizeDensity(pSet?.density) !== normalizeDensity(nSet?.density)) return false;
   if ((prev.hostPlatform || '') !== (next.hostPlatform || '')) return false;
   if (
     (prev.endpoint?.id || LOCAL_ENDPOINT_ID) !== (next.endpoint?.id || LOCAL_ENDPOINT_ID) ||
     Boolean(prev.endpoint?.isRemote) !== Boolean(next.endpoint?.isRemote) ||
     (prev.endpoint?.label || '') !== (next.endpoint?.label || '')
-  ) {
-    return false;
-  }
-  if (Boolean(pSet?.contextWindowRiskAccepted) !== Boolean(nSet?.contextWindowRiskAccepted)) {
-    return false;
-  }
-  if (
-    (pSet?.contextWindowMainEnabled !== false) !== (nSet?.contextWindowMainEnabled !== false) ||
-    Boolean(pSet?.contextWindowSwarmEnabled) !== Boolean(nSet?.contextWindowSwarmEnabled)
-  ) {
-    return false;
-  }
-  if (
-    (prev.cloudCodeProxy?.state || 'disabled') !== (next.cloudCodeProxy?.state || 'disabled') ||
-    Number(prev.cloudCodeProxy?.ruleCount || 0) !== Number(next.cloudCodeProxy?.ruleCount || 0) ||
-    String(prev.cloudCodeProxy?.error || '') !== String(next.cloudCodeProxy?.error || '') ||
-    Number(prev.cloudCodeProxy?.syncedAtMs || 0) !== Number(next.cloudCodeProxy?.syncedAtMs || 0)
-  ) {
-    return false;
-  }
-  if (
-    JSON.stringify(pSet?.modelContextWindows) !== JSON.stringify(nSet?.modelContextWindows) ||
-    JSON.stringify(prev.contextWindowModels) !== JSON.stringify(next.contextWindowModels)
   ) {
     return false;
   }
@@ -10134,12 +9439,6 @@ function isEquivalentTelemetry(prev, next) {
     return false;
   }
   if (pSet?.showUpstreamModel !== nSet?.showUpstreamModel) return false;
-  if (normalizePopoverWidthMode(pSet?.popoverWidthMode) !== normalizePopoverWidthMode(nSet?.popoverWidthMode)) {
-    return false;
-  }
-  if (normalizePopoverWidth(pSet?.popoverWidth) !== normalizePopoverWidth(nSet?.popoverWidth)) {
-    return false;
-  }
   if (
     String(pSet?.stepTokenComboFormat ?? DEFAULT_STEP_TOKEN_COMBO_FORMAT).trim() !==
     String(nSet?.stepTokenComboFormat ?? DEFAULT_STEP_TOKEN_COMBO_FORMAT).trim()
@@ -10155,15 +9454,6 @@ function isEquivalentTelemetry(prev, next) {
   if (pSet?.weeklyLimitMode !== nSet?.weeklyLimitMode) return false;
   if (pSet?.weeklyTokenBudget !== nSet?.weeklyTokenBudget) return false;
   if (pSet?.weeklyCostBudget !== nSet?.weeklyCostBudget) return false;
-  if ((pSet?.pluginUpdateMode ?? '') !== (nSet?.pluginUpdateMode ?? '')) return false;
-  if (pSet?.autoUpdatePlugin !== nSet?.autoUpdatePlugin) return false;
-  if (
-    normalizeClientWindowMountMode(pSet?.windowMountMode, pSet?.enableWindowOverlay) !==
-    normalizeClientWindowMountMode(nSet?.windowMountMode, nSet?.enableWindowOverlay)
-  ) {
-    return false;
-  }
-  if (pSet?.enableWindowOverlay !== nSet?.enableWindowOverlay) return false;
   if ((pSet?.enableCliStatusLine !== false) !== (nSet?.enableCliStatusLine !== false)) {
     return false;
   }
@@ -10192,12 +9482,6 @@ function isEquivalentTelemetry(prev, next) {
   if (
     normalizeClientExperimentalQuotaReservation(pSet?.experimentalQuotaReservation) !==
     normalizeClientExperimentalQuotaReservation(nSet?.experimentalQuotaReservation)
-  ) {
-    return false;
-  }
-  if (
-    normalizeClientAccountQuotaRefreshMinutes(pSet?.accountQuotaRefreshMinutes) !==
-    normalizeClientAccountQuotaRefreshMinutes(nSet?.accountQuotaRefreshMinutes)
   ) {
     return false;
   }
@@ -10796,20 +10080,8 @@ async function fetchTelemetry({ force = false } = {}) {
     return telemetryStore.getState().telemetry;
   }
 
-  const overlay = isWindowOverlayMode();
-  if (overlay) {
-    const st = telemetryStore.getState();
-    const liveRouteId = extractHostRouteCascadeId();
-    if (liveRouteId !== st.hostRouteConversationId) {
-      const patch = { hostRouteConversationId: liveRouteId };
-      if (liveRouteId && st.selectedConversationId && st.selectedConversationId !== liveRouteId) {
-        patch.selectedConversationId = '';
-      }
-      telemetryStore.setState(patch);
-    }
-  }
   const current = telemetryStore.getState();
-  const effectiveConvId = current.selectedConversationId || current.hostRouteConversationId || '';
+  const effectiveConvId = current.selectedConversationId || '';
   const params = new URLSearchParams();
   if (effectiveConvId) params.set('conversationId', effectiveConvId);
   if (current.selectedTimeRange) params.set('range', current.selectedTimeRange);
@@ -10832,18 +10104,11 @@ async function fetchTelemetry({ force = false } = {}) {
     return requestTelemetry(params, true);
   }
   const query = params.toString();
-  const bridge = overlay ? getWindowBridgeConfig() : null;
-  const endpointId = bridge?.[WINDOW_BRIDGE_ENDPOINT_KEY] || LOCAL_ENDPOINT_ID;
   const existing = inFlightTelemetryPoll;
-  if (
-    existing?.query === query &&
-    existing.port === bridge?.port &&
-    existing.token === bridge?.token &&
-    existing.endpointId === endpointId
-  ) {
+  if (existing?.query === query) {
     return existing.promise;
   }
-  const poll = { query, port: bridge?.port, token: bridge?.token, endpointId, promise: null };
+  const poll = { query, endpointId: LOCAL_ENDPOINT_ID, promise: null };
   poll.promise = requestTelemetry(params, false).finally(() => {
     if (inFlightTelemetryPoll === poll) inFlightTelemetryPoll = null;
   });
@@ -10908,7 +10173,6 @@ async function requestTelemetry(params, force) {
     if (payload?.uiBundleVersion) {
       if (activeBundleVersion && activeBundleVersion !== payload.uiBundleVersion) {
         if (
-          !isWindowOverlayMode() &&
           typeof window !== 'undefined' &&
           typeof window.location?.reload === 'function'
         ) {
@@ -11430,18 +10694,14 @@ async function saveSettingsPatch(patch) {
   if (Object.prototype.hasOwnProperty.call(safePatch, 'fontScale')) {
     safePatch.fontScale = normalizeClientFontScale(safePatch.fontScale);
   }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'modernUi')) {
-    const normModern = normalizeClientModernUi(safePatch.modernUi);
-    safePatch.modernUi = normModern;
-    safePatch.experimentalModernUi = normModern;
-  } else if (Object.prototype.hasOwnProperty.call(safePatch, 'experimentalModernUi')) {
-    safePatch.experimentalModernUi = normalizeClientModernUi(safePatch.experimentalModernUi);
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'panelZoom')) {
+    safePatch.panelZoom = normalizePanelZoom(safePatch.panelZoom);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'density')) {
+    safePatch.density = normalizeDensity(safePatch.density);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'weeklyLimitMode')) {
     safePatch.weeklyLimitMode = normalizeWeeklyLimitMode(safePatch.weeklyLimitMode);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'enableCliStatusLine')) {
-    safePatch.enableCliStatusLine = Boolean(safePatch.enableCliStatusLine);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'showTopbarMultiSession')) {
     safePatch.showTopbarMultiSession = Boolean(safePatch.showTopbarMultiSession);
@@ -11466,22 +10726,11 @@ async function saveSettingsPatch(patch) {
       safePatch.experimentalQuotaReservation
     );
   }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'accountQuotaRefreshMinutes')) {
-    safePatch.accountQuotaRefreshMinutes = normalizeClientAccountQuotaRefreshMinutes(
-      safePatch.accountQuotaRefreshMinutes
-    );
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'accountSwitchRiskAccepted')) {
-    safePatch.accountSwitchRiskAccepted = Boolean(safePatch.accountSwitchRiskAccepted);
-  }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'topbarCapsuleSlots')) {
     safePatch.topbarCapsuleSlots = normalizeClientTopbarSlots(safePatch.topbarCapsuleSlots);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'cliStatusLineSlots')) {
     safePatch.cliStatusLineSlots = normalizeClientCliStatusLineSlots(safePatch.cliStatusLineSlots);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'hoverModules')) {
-    safePatch.hoverModules = normalizeClientHoverModules(safePatch.hoverModules);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'overviewModules')) {
     safePatch.overviewModules = normalizeClientOverviewModules(safePatch.overviewModules);
@@ -11508,21 +10757,6 @@ async function saveSettingsPatch(patch) {
     safePatch.showUpstreamModel = Boolean(safePatch.showUpstreamModel);
     safePatch.modelDisplayMode = safePatch.showUpstreamModel ? 'upstream' : 'short';
   }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'popoverWidthMode')) {
-    safePatch.popoverWidthMode = normalizeClientPopoverWidthMode(safePatch.popoverWidthMode);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'popoverWidth')) {
-    safePatch.popoverWidth = normalizeClientPopoverWidth(safePatch.popoverWidth);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'contextWindowRiskAccepted')) {
-    safePatch.contextWindowRiskAccepted = Boolean(safePatch.contextWindowRiskAccepted);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'contextWindowMainEnabled')) {
-    safePatch.contextWindowMainEnabled = Boolean(safePatch.contextWindowMainEnabled);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'contextWindowSwarmEnabled')) {
-    safePatch.contextWindowSwarmEnabled = Boolean(safePatch.contextWindowSwarmEnabled);
-  }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'orchestratorIdMode')) {
     safePatch.orchestratorIdMode = normalizeClientOrchestratorIdMode(safePatch.orchestratorIdMode);
   }
@@ -11531,16 +10765,8 @@ async function saveSettingsPatch(patch) {
     safePatch.standalonePort =
       Number.isInteger(numPort) && numPort >= 1024 && numPort <= 65535 ? numPort : 0;
   }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'windowMountMode')) {
-    const normMount = normalizeClientWindowMountMode(
-      safePatch.windowMountMode,
-      safePatch.enableWindowOverlay
-    );
-    safePatch.windowMountMode = normMount;
-    safePatch.enableWindowOverlay = normMount !== 'sidebar';
-  } else if (Object.prototype.hasOwnProperty.call(safePatch, 'enableWindowOverlay')) {
-    safePatch.enableWindowOverlay = Boolean(safePatch.enableWindowOverlay);
-    safePatch.windowMountMode = safePatch.enableWindowOverlay ? 'dual' : 'sidebar';
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'layoutPreservedNoticeDismissed')) {
+    safePatch.layoutPreservedNoticeDismissed = Boolean(safePatch.layoutPreservedNoticeDismissed);
   }
   const myRev = ++settingsRevision;
   const prevTelemetry = telemetryStore.getState().telemetry;
@@ -11640,33 +10866,6 @@ async function saveSettingsPatch(patch) {
   }
 }
 
-async function saveModelContextWindow(modelId, option) {
-  const myRev = ++settingsRevision;
-  const result = await enqueueSettingsWrite(() =>
-    callSidecarApi('/api/context-window', {
-      method: 'POST',
-      body: { modelId, option },
-    })
-  );
-  const committedRev = ++settingsRevision;
-  if (result?.modelContextWindows) {
-    recentCommittedSettings.set('modelContextWindows', {
-      rev: Math.max(myRev, committedRev),
-      value: result.modelContextWindows,
-    });
-  }
-  const telemetry = telemetryStore.getState().telemetry;
-  if (telemetry?.settings) {
-    telemetryStore.setState({
-      telemetry: {
-        ...telemetry,
-        settings: { ...telemetry.settings, modelContextWindows: result.modelContextWindows },
-      },
-    });
-  }
-  return result.modelContextWindows;
-}
-
 async function resetAllSettings() {
   const myRev = ++settingsRevision;
   const res = await enqueueSettingsWrite(() =>
@@ -11711,100 +10910,26 @@ async function rebuildTrajectoryCache() {
   return res;
 }
 
-async function triggerCloudSync() {
-  const res = await callSidecarApi('/api/cloud-sync', { method: 'POST', body: {} });
-  clearConsumptionRangeCache();
-  clearConversationViewCache();
-  await fetchTelemetry({ force: true });
-  return res;
-}
-
-async function triggerBridgeHostRelaunch() {
-  try {
-    return await callSidecarApi('/api/bridge/relaunch', { method: 'POST', body: {} });
-  } catch {
-    // 兼容热更新后常驻父进程 main.mjs 尚未重注册新路由的场景，平滑回退至既有 POST /api/settings 通道转发至最新 Worker
-    return callSidecarApi('/api/settings', {
-      method: 'POST',
-      body: { __bridgeAction: 'relaunch' },
-    });
-  }
-}
-
-async function triggerCliStatusLineAction(action) {
-  const res = await callSidecarApi('/api/settings', {
-    method: 'POST',
-    body: { __cliStatusLineAction: String(action || 'force_install') },
-  });
-  const cur = telemetryStore.getState().telemetry;
-  if (cur && res && typeof res === 'object') {
-    const nextTelemetry = {
-      ...cur,
-      ...(res.cliStatusLine ? { cliStatusLine: res.cliStatusLine } : {}),
-      ...(res.settings ? { settings: { ...cur.settings, ...res.settings } } : {}),
-    };
-    telemetryStore.setState({ telemetry: nextTelemetry });
-  }
-  void fetchTelemetry({ force: true }).catch(() => {});
-  return res;
-}
-
-async function fetchSessionMigrationCatalog() {
-  try {
-    return await callSidecarApi('/api/session-migration/catalog', { method: 'GET' });
-  } catch {
-    return callSidecarApi('/api/settings', {
-      method: 'POST',
-      body: { __sessionMigrationAction: 'catalog' },
-    });
-  }
-}
-
 async function fetchQuotaReservationLog() {
+  return callSidecarApi('/api/quota-reservation/log', { method: 'GET' });
+}
+
+async function fetchLocalFeeds() {
   try {
-    return await callSidecarApi('/api/quota-reservation/log', { method: 'GET' });
+    const res = await callSidecarApi('/api/local-feeds', { method: 'GET' });
+    telemetryStore.setState({ localFeeds: res || { enabled: false, feeds: [] } });
+    return res;
   } catch {
-    return callSidecarApi('/api/settings', {
-      method: 'POST',
-      body: { __quotaReservationAction: 'log' },
-    });
+    return null;
   }
 }
 
-async function executeSessionMigration(payload) {
-  let res;
+async function fetchOverlayDiagnostics() {
   try {
-    res = await callSidecarApi('/api/session-migration/migrate', {
-      method: 'POST',
-      body: payload || {},
-    });
+    return await callSidecarApi('/api/overlay-diagnostics', { method: 'GET' });
   } catch {
-    res = await callSidecarApi('/api/settings', {
-      method: 'POST',
-      body: { __sessionMigrationAction: 'migrate', payload: payload || {} },
-    });
+    return null;
   }
-  if (res?.migratedCount > 0) {
-    void fetchTelemetry({ force: true }).catch(() => {});
-  }
-  return res;
-}
-
-async function triggerPluginUpdate() {
-  const res = await callSidecarApi('/api/plugin-update', { method: 'POST', body: {} });
-  if (res?.ok && res?.restarting) {
-    await new Promise((r) => setTimeout(r, 1100));
-    if (
-      !isWindowOverlayMode() &&
-      typeof window !== 'undefined' &&
-      typeof window.location?.reload === 'function'
-    ) {
-      window.location.reload();
-      return res;
-    }
-  }
-  await fetchTelemetry({ force: true });
-  return res;
 }
 
 function startAsyncTelemetryLoop(intervalMs = 2000) {
@@ -11812,20 +10937,13 @@ function startAsyncTelemetryLoop(intervalMs = 2000) {
   loopActive = true;
   loopIntervalMs = intervalMs;
 
-  const resolveNextDelay = () => {
-    if (isWindowOverlayMode() && typeof document !== 'undefined' && document.hidden) {
-      return Math.max(loopIntervalMs, 8000);
-    }
-    return loopIntervalMs;
-  };
-
   const tick = async () => {
     pollTimer = null;
     if (!loopActive) return;
     await fetchTelemetry({ force: false });
     if (!loopActive || activeForceCount > 0) return;
     if (!pollTimer) {
-      pollTimer = setTimeout(tick, resolveNextDelay());
+      pollTimer = setTimeout(tick, loopIntervalMs);
     }
   };
   loopTickFn = tick;
@@ -12037,7 +11155,7 @@ function resolveScopedConversation(
  * @returns {boolean}
  */
 function isMacHostPlatform(telemetry) {
-  const p = String(telemetry?.hostPlatform || readInjectedWindowBridge()?.platform || '')
+  const p = String(telemetry?.hostPlatform || '')
     .trim()
     .toLowerCase();
   if (p) return p === 'darwin';
@@ -12047,7 +11165,7 @@ function isMacHostPlatform(telemetry) {
   }
   return false;
 }
-return { extractHostRouteCascadeId, telemetryStore, clearConsumptionRangeCache, clearConversationViewCache, CLIENT_TOPBAR_SLOT_KEYS, DEFAULT_CLIENT_TOPBAR_SLOTS, DEFAULT_CLIENT_CONTEXT_AGENT_MODE, CLIENT_CLI_STATUSLINE_PRESETS, DEFAULT_CLIENT_CLI_STATUSLINE_SLOTS, CLIENT_OVERVIEW_MODULE_KEYS, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, CLIENT_OVERVIEW_METRIC_KEYS, DEFAULT_CLIENT_OVERVIEW_METRICS, CLIENT_STEP_COLUMN_KEYS, DEFAULT_CLIENT_STEP_COLUMNS, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, MIN_CLIENT_POPOVER_WIDTH, MAX_CLIENT_POPOVER_WIDTH, DEFAULT_CLIENT_POPOVER_WIDTH, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientExperimentalQuotaReservation, normalizeClientAccountQuotaRefreshMinutes, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, resolveEffectiveClientCliStatusLineSlots, normalizeClientHoverModules, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientOrchestratorIdMode, normalizeClientWindowMountMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, selectConsumptionCyclePool, prefetchConsumptionPresets, saveSettingsPatch, saveModelContextWindow, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerBridgeHostRelaunch, triggerCliStatusLineAction, fetchSessionMigrationCatalog, fetchQuotaReservationLog, executeSessionMigration, triggerPluginUpdate, startAsyncTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform };
+return { extractHostRouteCascadeId, telemetryStore, clearConsumptionRangeCache, clearConversationViewCache, CLIENT_TOPBAR_SLOT_KEYS, DEFAULT_CLIENT_TOPBAR_SLOTS, DEFAULT_CLIENT_CONTEXT_AGENT_MODE, CLIENT_CLI_STATUSLINE_PRESETS, DEFAULT_CLIENT_CLI_STATUSLINE_SLOTS, CLIENT_OVERVIEW_MODULE_KEYS, DEFAULT_CLIENT_OVERVIEW_MODULES, CLIENT_OVERVIEW_METRIC_KEYS, DEFAULT_CLIENT_OVERVIEW_METRICS, CLIENT_STEP_COLUMN_KEYS, DEFAULT_CLIENT_STEP_COLUMNS, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, CLIENT_PANEL_ZOOM_STEPS, DEFAULT_CLIENT_PANEL_ZOOM, CLIENT_PANEL_DENSITY_KEYS, DEFAULT_CLIENT_PANEL_DENSITY, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientContextAgentMode, normalizeClientExperimentalQuotaReservation, normalizeClientCliStatusLineSlots, normalizeClientPanelZoom, normalizeClientDensity, getDefaultCtxInspectorAgentId, resolveEffectiveClientCliStatusLineSlots, normalizeClientOverviewModules, normalizeClientOverviewMetrics, normalizeClientStepColumns, normalizeClientOrchestratorIdMode, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, selectConsumptionCyclePool, prefetchConsumptionPresets, saveSettingsPatch, resetAllSettings, rebuildTrajectoryCache, fetchQuotaReservationLog, fetchLocalFeeds, fetchOverlayDiagnostics, startAsyncTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform };
 })();
 
 // --- src/components/ui/TopLongPillNav.js ---
@@ -24846,17 +23964,25 @@ return { buildFallbackRunningConversations, LiveActivityWidget };
 
 // --- src/registries/widgetRegistry.js ---
 const { OVERVIEW_WIDGET_KEYS, OVERVIEW_WIDGET_REGISTRY, getOverviewModuleOptions, createDynamicWidgetHost } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Decoupled Overview & Hover Widget Registry (`widgetRegistry.js`).
- * Maps module keys (`metrics`, `context`, `quotas`, `live_tasks`) to standalone
- * widget components and provides `createDynamicWidgetHost` for zero-hardcode mounting,
- * live reordering, and clean instance disposal.
+ * @fileoverview Decoupled Overview Widget Registry (`widgetRegistry.js`).
+ * Maps module keys (`budget`, `metrics`, `context`, `live`) to standalone
+ * widget components and provides `createDynamicWidgetHost`.
  */
 
 
-const OVERVIEW_WIDGET_KEYS = OVERVIEW_MODULE_KEYS;
+const OVERVIEW_WIDGET_KEYS = OVERVIEW_MODULE_KEYS.filter((k) => k !== 'local_feed');
 
 const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
+  budget: {
+    key: 'budget',
+    labelKey: 'module.quotas',
+    create: ({ mode }) =>
+      QuotaPoolsWidget({
+        compactHover: mode === 'hover',
+      }),
+  },
   metrics: {
     key: 'metrics',
     labelKey: 'module.metrics',
@@ -24875,16 +24001,8 @@ const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
         setCtxAgentId,
       }),
   },
-  quotas: {
-    key: 'quotas',
-    labelKey: 'module.quotas',
-    create: ({ mode }) =>
-      QuotaPoolsWidget({
-        compactHover: mode === 'hover',
-      }),
-  },
-  live_tasks: {
-    key: 'live_tasks',
+  live: {
+    key: 'live',
     labelKey: 'module.live_tasks',
     create: ({ mode, isVisibleFn, preview, getCtxAgentId }) =>
       LiveActivityWidget({
@@ -24899,7 +24017,7 @@ const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
 function getOverviewModuleOptions() {
   return OVERVIEW_WIDGET_KEYS.map((key) => ({
     value: key,
-    label: t(`module.${key}`),
+    label: t(OVERVIEW_WIDGET_REGISTRY[key]?.labelKey || `module.${key}`),
   }));
 }
 
@@ -24952,7 +24070,7 @@ function createDynamicWidgetHost({
     const validKeys = [];
     const seen = new Set();
     for (const rawKey of Array.isArray(nextKeys) ? nextKeys : []) {
-      const k = String(rawKey || '').trim();
+      const k = mapOverviewModuleKey(rawKey);
       if (!k || seen.has(k) || !OVERVIEW_WIDGET_REGISTRY[k]) continue;
       seen.add(k);
       validKeys.push(k);
@@ -25567,650 +24685,6 @@ function sortStepsByColumn(steps, sortKey, sortDir, ctx = {}) {
   return decorated.map((d) => d.st);
 }
 return { STEP_COLUMN_KEYS, DEFAULT_STEP_COLUMN_KEYS, resolveStepTokenParts, formatCustomTokenComboHeader, isCompactionStepItem, STEP_COLUMN_REGISTRY, getStepColumnOptions, sortStepsByColumn };
-})();
-
-// --- src/components/widgets/CapsuleBarWidget.js ---
-const { RING_RADIUS, RING_CIRCUMFERENCE, tokenizeCapsuleOdometerText, patchCapsuleOdometerText, buildCapsuleSlotContext, resolveMultiSessionCapsuleState, createCapsuleSlotNode, syncCapsuleSlotNodes, CapsuleBarWidget } = (() => {
-/**
- * @fileoverview Shared Decoupled Capsule Bar Primitives & Widget (`CapsuleBarWidget.js`).
- * Powers both the live host window capsule (`WindowOverlayShell.js`) and the
- * real-UI structure preview (`SettingsStructureTab.js`), ensuring 100% DOM/CSS parity.
- */
-
-
-const RING_RADIUS = 5.2;
-const RING_CIRCUMFERENCE = +(2 * Math.PI * RING_RADIUS).toFixed(2);
-
-const ODOMETER_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
-const capsuleOdometerState = new WeakMap();
-
-/**
- * 将胶囊指标文本拆分为「按数位对齐的数字滚轮 + 静态字符片段」：
- * - 整数部分从右向左按位次键控（个位 `i:0`、十位 `i:1`...），小数部分从左向右键控（`f:0`...）；
- * - 位数增减时既有数位节点原地复用，仅发生变化的数字位执行 0.15s 老虎机垂直滚动，未变位与单位纹丝不动。
- *
- * @param {string} rawText
- * @returns {Array<{ key: string, kind: 'digit' | 'static', digit?: number, text?: string }>}
- */
-function tokenizeCapsuleOdometerText(rawText) {
-  const str = String(rawText ?? '');
-  if (!str) return [];
-  const parts = str.split(/(\d+(?:\.\d+)?)/g);
-  const tokens = [];
-  let numIdx = 0;
-  let staticIdx = 0;
-
-  for (let p = 0; p < parts.length; p += 1) {
-    const seg = parts[p];
-    if (!seg) continue;
-    if (/^\d+(?:\.\d+)?$/.test(seg)) {
-      const dotPos = seg.indexOf('.');
-      const intPart = dotPos >= 0 ? seg.slice(0, dotPos) : seg;
-      const fracPart = dotPos >= 0 ? seg.slice(dotPos + 1) : '';
-      const intLen = intPart.length;
-      for (let i = 0; i < intLen; i += 1) {
-        const place = intLen - 1 - i;
-        tokens.push({
-          key: `n:${numIdx}:i:${place}`,
-          kind: 'digit',
-          digit: Number(intPart[i]),
-        });
-      }
-      if (dotPos >= 0) {
-        tokens.push({ key: `n:${numIdx}:dot`, kind: 'static', text: '.' });
-        for (let j = 0; j < fracPart.length; j += 1) {
-          tokens.push({
-            key: `n:${numIdx}:f:${j}`,
-            kind: 'digit',
-            digit: Number(fracPart[j]),
-          });
-        }
-      }
-      numIdx += 1;
-    } else {
-      tokens.push({ key: `s:${staticIdx}`, kind: 'static', text: seg });
-      staticIdx += 1;
-    }
-  }
-  return tokens;
-}
-
-function createOdometerDigitReel(initialDigit) {
-  const cells = ODOMETER_DIGITS.map((d) => h('span', { className: 'wm-od-cell', text: d }));
-  const trackEl = h('span', { className: 'wm-od-track' }, cells);
-  patchStyleVar(trackEl, '--od-val', String(initialDigit));
-  const digitEl = h('span', { className: 'wm-od-digit', 'aria-hidden': 'true' }, [trackEl]);
-  return { el: digitEl, trackEl, kind: 'digit', digit: initialDigit };
-}
-
-/**
- * 在实验性新 UI (`[data-modern-ui="true"]`) 下将胶囊数字渲染为 0.15s 老虎机垂直滚轮；
- * 经典 UI 或无数字占位文本（如 `-- t/s`）严格退回原生纯文本 `patchText`，零多余 DOM 与动画。
- */
-function patchCapsuleOdometerText(
-  el,
-  nextValue,
-  { resetKey = '', modernUi = undefined } = {}
-) {
-  if (!el) return false;
-  const nextStr = String(nextValue ?? '');
-  const isModern = typeof modernUi === 'boolean' ? modernUi : isModernUiActiveForElement(el);
-  const prev = capsuleOdometerState.get(el);
-
-  if (!isModern || !/\d/.test(nextStr)) {
-    if (prev?.active) {
-      el.textContent = '';
-      while (el.firstChild) el.removeChild(el.firstChild);
-      patchAttr(el, 'data-od-active', null);
-      patchAttr(el, 'data-od-value', null);
-      patchAttr(el, 'aria-label', null);
-    }
-    const changed = patchText(el, nextStr);
-    capsuleOdometerState.set(el, { active: false, text: nextStr, resetKey, nodes: null });
-    return changed;
-  }
-
-  if (prev?.active && prev.text === nextStr && prev.resetKey === resetKey) {
-    return false;
-  }
-
-  let nodes;
-  if (!prev?.active || prev.resetKey !== resetKey || !(prev.nodes instanceof Map)) {
-    el.textContent = '';
-    while (el.firstChild) el.removeChild(el.firstChild);
-    nodes = new Map();
-  } else {
-    nodes = prev.nodes;
-  }
-
-  const tokens = tokenizeCapsuleOdometerText(nextStr);
-  const nextKeys = new Set();
-  const orderedEls = [];
-
-  for (let i = 0; i < tokens.length; i += 1) {
-    const tok = tokens[i];
-    nextKeys.add(tok.key);
-    let rec = nodes.get(tok.key);
-    if (!rec || rec.kind !== tok.kind) {
-      if (rec?.el?.parentNode === el) {
-        el.removeChild(rec.el);
-      }
-      if (tok.kind === 'digit') {
-        rec = createOdometerDigitReel(tok.digit);
-      } else {
-        rec = {
-          el: h('span', { className: 'wm-od-static', 'aria-hidden': 'true', text: tok.text }),
-          trackEl: null,
-          kind: 'static',
-          text: tok.text,
-        };
-      }
-      nodes.set(tok.key, rec);
-    } else if (tok.kind === 'digit') {
-      if (rec.digit !== tok.digit) {
-        patchStyleVar(rec.trackEl, '--od-val', String(tok.digit));
-        rec.digit = tok.digit;
-      }
-    } else if (rec.text !== tok.text) {
-      patchText(rec.el, tok.text);
-      rec.text = tok.text;
-    }
-    orderedEls.push(rec.el);
-  }
-
-  for (const [oldKey, rec] of nodes.entries()) {
-    if (!nextKeys.has(oldKey)) {
-      if (rec.el?.parentNode === el) {
-        el.removeChild(rec.el);
-      }
-      nodes.delete(oldKey);
-    }
-  }
-
-  for (let i = 0; i < orderedEls.length; i += 1) {
-    const targetNode = orderedEls[i];
-    const currentNode = el.children[i] || null;
-    if (currentNode !== targetNode) {
-      el.insertBefore(targetNode, currentNode);
-    }
-  }
-
-  patchAttr(el, 'data-od-active', '1');
-  patchAttr(el, 'data-od-value', nextStr);
-  patchAttr(el, 'aria-label', nextStr);
-  capsuleOdometerState.set(el, { active: true, text: nextStr, resetKey, nodes });
-  return true;
-}
-
-function isValidTtftSec(val) {
-  return val != null && Number.isFinite(Number(val)) && Number(val) >= 0;
-}
-
-function findFallbackRecentStepTtft(steps) {
-  if (!Array.isArray(steps) || steps.length === 0) return null;
-  const firstIdx = Number(steps[0]?.stepIndex ?? 0);
-  const lastIdx = Number(steps[steps.length - 1]?.stepIndex ?? 0);
-  if (firstIdx >= lastIdx) {
-    for (let i = 0; i < steps.length; i += 1) {
-      const candidate = steps[i]?.ttftSec;
-      if (isValidTtftSec(candidate)) return Number(candidate);
-    }
-    return null;
-  }
-  for (let i = steps.length - 1; i >= 0; i -= 1) {
-    const candidate = steps[i]?.ttftSec;
-    if (isValidTtftSec(candidate)) return Number(candidate);
-  }
-  return null;
-}
-
-/**
- * Compute shared context ring + 1..5 capsule slot metric payload from telemetry & scoped conversation.
- */
-function buildCapsuleSlotContext(
-  data,
-  { scopedConv = null, overviewConv = null, ctxAgent = null, aggregated = null } = {}
-) {
-  if (!data) return { hasTelemetry: false };
-  const activeConv = data.activeConversation || {};
-  const overviewActive = overviewConv || scopedConv || aggregated || activeConv;
-  const capActive = scopedConv || aggregated || activeConv || {};
-  const ctx = ctxAgent?.context || overviewActive.context || activeConv.context || {};
-  const limitTokens = Number(ctx.compactionLimitTokens || ctx.limitTokens || 256000);
-  const totalTokens = Number(ctx.totalTokens || 0);
-  const usedPct =
-    limitTokens > 0 ? Math.min(100, +((totalTokens / limitTokens) * 100).toFixed(1)) : 0;
-  const dashOffset = +(
-    RING_CIRCUMFERENCE *
-    (1 - Math.max(0, Math.min(100, usedPct)) / 100)
-  ).toFixed(2);
-
-  const isRunning = Boolean(aggregated?.isRunning || activeConv.isRunning);
-  const convId = String(capActive.cascadeId || activeConv.cascadeId || '')
-    .trim()
-    .toLowerCase();
-  const scopeId = String(scopedConv?.agentId || aggregated?.agentId || 'main');
-  const conversationKey = convId ? `${convId}::${scopeId}` : '';
-  const stepCount = Math.max(0, Number(capActive.stepCount ?? activeConv.stepCount ?? 0));
-
-  const rawTtft =
-    scopedConv?.latestTtftSec ?? aggregated?.latestTtftSec ?? activeConv.latestTtftSec ?? null;
-  const fallbackTtft = isValidTtftSec(rawTtft)
-    ? Number(rawTtft)
-    : scopedConv?.lastKnownTtftSec ??
-      findFallbackRecentStepTtft(scopedConv?.recentSteps) ??
-      aggregated?.lastKnownTtftSec ??
-      activeConv.lastKnownTtftSec ??
-      findFallbackRecentStepTtft(activeConv.recentSteps);
-  const resolvedTtft = isValidTtftSec(fallbackTtft) ? Number(fallbackTtft) : null;
-
-  const capInTok = Math.max(0, Number(capActive.inputTokens || 0));
-  const capCacheTok = Math.max(0, Number(capActive.cacheReadTokens || 0));
-  const capOutTok = Math.max(0, Number(capActive.outputTokens || 0));
-  const sessionTokens =
-    stepCount > 0 ||
-    capActive.totalTokens != null ||
-    capInTok + capCacheTok + capOutTok > 0
-      ? Math.max(0, Number(capActive.totalTokens ?? capInTok + capCacheTok + capOutTok))
-      : null;
-
-  return {
-    hasTelemetry: true,
-    conversationKey,
-    stepCount,
-    usedPct,
-    dashOffset,
-    isRunning,
-    tps: scopedConv?.latestTokPerSec ?? aggregated?.latestTokPerSec ?? activeConv.latestTokPerSec ?? null,
-    avgTps: scopedConv?.avgTokPerSec ?? aggregated?.avgTokPerSec ?? activeConv.avgTokPerSec ?? null,
-    ttft: resolvedTtft,
-    stepCost:
-      scopedConv?.latestStepCostUsd ??
-      aggregated?.latestStepCostUsd ??
-      activeConv.latestStepCostUsd ??
-      null,
-    sessionCost:
-      scopedConv?.sessionCostUsd ?? aggregated?.sessionCostUsd ?? activeConv.sessionCostUsd ?? null,
-    cacheHitPct:
-      Number(capActive.stepCount || 0) > 0
-        ? capActive.latestCacheHitPct ?? capActive.sessionCacheHitPct ?? null
-        : null,
-    latestPromptTokens: capActive.latestPromptTokens ?? null,
-    sessionTokens,
-    quotas: data.quotas,
-  };
-}
-
-/**
- * Compute multi-session button state & normalized running conversation list.
- */
-function resolveMultiSessionCapsuleState(
-  data,
-  { agents = [], aggregated = null, latestTokPerSec = undefined, contextUsedPct = undefined } = {}
-) {
-  const rawRunningList = buildFallbackRunningConversations(data, {
-    agents,
-    aggregated,
-    latestTokPerSec,
-    contextUsedPct,
-  });
-  const runningCount = rawRunningList.length;
-  const runningSubCount = rawRunningList.reduce(
-    (acc, item) => acc + Number(item.runningSubagentCount || 0),
-    0
-  );
-  const runningSwarmCount = rawRunningList.reduce(
-    (acc, item) => acc + Number(item.runningSwarmCount || 0),
-    0
-  );
-  const isPureSwarmSubs = runningSubCount > 0 && runningSwarmCount === runningSubCount;
-  const hasWaiting = rawRunningList.some((item) => item.mainActivity?.phase === 'waiting');
-  const multiBtnText =
-    runningCount > 0
-      ? runningSubCount > 0
-        ? t(isPureSwarmSubs ? 'capsule.multiRunningWithSwarm' : 'capsule.multiRunningWithSubs', {
-            count: runningCount,
-            subs: runningSubCount,
-          })
-        : t('capsule.multiRunning', { count: runningCount })
-      : t('capsule.multiZero');
-  return {
-    rawRunningList,
-    runningCount,
-    runningSubCount,
-    runningSwarmCount,
-    hasWaiting,
-    multiBtnText,
-  };
-}
-
-/**
- * Create a single reusable capsule metric slot node (`0..4`) with an optional SVG context ring.
- */
-function createCapsuleSlotNode(slotIndex, initialMetric) {
-  const ringSvg = document.createElementNS(SVG_NS, 'svg');
-  ringSvg.setAttribute('viewBox', '0 0 14 14');
-  ringSvg.setAttribute('class', 'wm-ring-svg');
-  ringSvg.setAttribute('aria-hidden', 'true');
-
-  const ringTrack = document.createElementNS(SVG_NS, 'circle');
-  ringTrack.setAttribute('cx', '7');
-  ringTrack.setAttribute('cy', '7');
-  ringTrack.setAttribute('r', String(RING_RADIUS));
-  ringTrack.setAttribute('class', 'wm-ring-track');
-
-  const ringFill = document.createElementNS(SVG_NS, 'circle');
-  ringFill.setAttribute('cx', '7');
-  ringFill.setAttribute('cy', '7');
-  ringFill.setAttribute('r', String(RING_RADIUS));
-  ringFill.setAttribute('class', 'wm-ring-fill');
-  ringFill.setAttribute('stroke-dasharray', String(RING_CIRCUMFERENCE));
-  ringFill.setAttribute('stroke-dashoffset', String(RING_CIRCUMFERENCE));
-
-  ringSvg.appendChild(ringTrack);
-  ringSvg.appendChild(ringFill);
-
-  const isNone = initialMetric === 'none';
-  const isCtx = initialMetric === 'context';
-  const prefixSpan = h('span', { className: 'wm-slot-prefix' });
-  const textSpan = h('span', {
-    className: isCtx ? 'wm-slot-text wm-ctx-pct' : 'wm-slot-text',
-    text: isNone
-      ? ''
-      : isCtx
-        ? '--%'
-        : initialMetric === 'tps'
-          ? '-- t/s'
-          : initialMetric === 'ttft'
-            ? '--s'
-            : '--%',
-  });
-  const el = h(
-    'span',
-    {
-      className: isNone
-        ? 'wm-cap-slot'
-        : isCtx
-          ? 'wm-cap-slot wm-ctx-seg'
-          : initialMetric === 'tps'
-            ? 'wm-cap-slot wm-seg-speed'
-            : initialMetric === 'ttft'
-              ? 'wm-cap-slot wm-seg-metric'
-              : 'wm-cap-slot wm-seg-quota',
-      hidden: isNone,
-      'data-slot-idx': String(slotIndex),
-      'data-metric': initialMetric,
-      'data-vis-rank': isNone ? '' : String(slotIndex + 1),
-    },
-    isCtx ? [ringSvg, textSpan] : [textSpan]
-  );
-
-  return {
-    el,
-    ringSvg,
-    ringFill,
-    prefixSpan,
-    textSpan,
-    ringMounted: isCtx,
-    prefixMounted: false,
-    heldTtft: null,
-  };
-}
-
-/**
- * Patch 5 pre-allocated capsule slots and 4 separators in-place via `metricRegistry`.
- */
-function syncCapsuleSlotNodes(capsuleSlots, capsuleSeps, slotKeys, slotCtx) {
-  let visRank = 0;
-  const visRanks = [0, 0, 0, 0, 0];
-  for (let i = 0; i < capsuleSlots.length; i += 1) {
-    const slot = capsuleSlots[i];
-    const metricKey = i < slotKeys.length ? slotKeys[i] : 'none';
-    if (!slotCtx?.hasTelemetry || metricKey !== 'ttft') {
-      slot.heldTtft = null;
-    }
-    let pres = resolveCapsuleMetricPresentation(metricKey, slotCtx, RING_CIRCUMFERENCE);
-    if (metricKey === 'ttft' && slotCtx?.hasTelemetry) {
-      const convKey = String(slotCtx.conversationKey || '');
-      if (isValidTtftSec(slotCtx.ttft)) {
-        slot.heldTtft = convKey ? { conversationKey: convKey, pres } : null;
-      } else if (
-        convKey &&
-        slot.heldTtft &&
-        slot.heldTtft.conversationKey === convKey &&
-        (slotCtx.isRunning || Number(slotCtx.stepCount) > 0)
-      ) {
-        pres = { ...slot.heldTtft.pres, running: Boolean(slotCtx.isRunning) };
-      } else {
-        slot.heldTtft = null;
-      }
-    }
-    if (pres.hidden) {
-      patchAttr(slot.el, 'hidden', true);
-      patchAttr(slot.el, 'data-metric', 'none');
-      patchAttr(slot.el, 'data-vis-rank', '');
-      continue;
-    }
-    visRank += 1;
-    visRanks[i] = visRank;
-    patchAttr(slot.el, 'hidden', false);
-    patchAttr(slot.el, 'data-metric', pres.metric);
-    patchAttr(slot.el, 'data-vis-rank', String(visRank));
-
-    if (pres.showRing && !slot.ringMounted) {
-      slot.el.insertBefore(slot.ringSvg, slot.el.firstChild || slot.textSpan);
-      slot.ringMounted = true;
-    } else if (!pres.showRing && slot.ringMounted) {
-      slot.ringSvg.remove();
-      slot.ringMounted = false;
-    }
-
-    const prefixText = String(pres.prefix || '');
-    if (prefixText) {
-      patchText(slot.prefixSpan, prefixText);
-      if (!slot.prefixMounted) {
-        slot.el.insertBefore(slot.prefixSpan, slot.textSpan);
-        slot.prefixMounted = true;
-      }
-    } else if (slot.prefixMounted) {
-      slot.prefixSpan.remove();
-      slot.prefixMounted = false;
-    }
-
-    const toneCls =
-      pres.toneClass || (pres.danger ? 'tone-danger' : pres.warn ? 'tone-warn' : '');
-    const fullSegClass = `${pres.segClass}${pres.running ? ' state-running' : ''}${toneCls ? ` ${toneCls}` : ''}`;
-    patchAttr(slot.el, 'class', fullSegClass);
-    const fullTextClass = `${pres.textClass}${toneCls ? ` ${toneCls}` : ''}`;
-    patchAttr(slot.textSpan, 'class', fullTextClass);
-    patchCapsuleOdometerText(slot.textSpan, pres.text, { resetKey: pres.metric });
-
-    if (pres.showRing) {
-      slot.ringFill.setAttribute('stroke-dashoffset', String(pres.dashOffset));
-      patchClasses(slot.ringFill, {
-        'is-quota': pres.ringKind === 'quota',
-        'is-empty': pres.ringEmpty === true,
-        'tone-warn': pres.warn,
-        'tone-danger': pres.danger,
-      });
-    }
-  }
-
-  for (let s = 0; s < capsuleSeps.length; s += 1) {
-    const sepEl = capsuleSeps[s];
-    const nextRank = visRanks[s + 1] || 0;
-    const showSep = nextRank >= 2;
-    patchAttr(sepEl, 'hidden', !showSep);
-    patchAttr(sepEl, 'data-sep-for-rank', showSep ? String(nextRank) : '');
-  }
-}
-
-/**
- * Standalone Capsule Bar Preview Widget mounting the real `.wm-multi-btn` and `.wm-capsule-btn`
- * inside a contextual host bar (`dual` titlebar, `composer` toolbar, or `sidebar` disabled state).
- */
-const CapsuleBarWidget = defineComponent({
-  name: 'CapsuleBarWidget',
-  setup() {
-    const multiDot = h('span', { className: 'wm-multi-dot' });
-    const multiLabel = h('span', {
-      className: 'wm-multi-label',
-      text: t('capsule.multiZero'),
-    });
-    const multiBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'wm-multi-btn',
-        tabindex: '-1',
-        'aria-hidden': 'true',
-      },
-      [multiDot, multiLabel]
-    );
-
-    const capsuleSlots = [
-      createCapsuleSlotNode(0, 'tps'),
-      createCapsuleSlotNode(1, 'ttft'),
-      createCapsuleSlotNode(2, 'context'),
-      createCapsuleSlotNode(3, 'none'),
-      createCapsuleSlotNode(4, 'none'),
-    ];
-    const capsuleSeps = [
-      h('span', { className: 'wm-sep wm-sep-speed', 'data-sep-for-rank': '2' }),
-      h('span', { className: 'wm-sep wm-sep-quota', 'data-sep-for-rank': '3' }),
-      h('span', { className: 'wm-sep', 'data-sep-for-rank': '', hidden: true }),
-      h('span', { className: 'wm-sep', 'data-sep-for-rank': '', hidden: true }),
-    ];
-
-    const capsuleBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'wm-capsule-btn',
-        tabindex: '-1',
-        'aria-hidden': 'true',
-      },
-      [
-        capsuleSlots[0].el,
-        capsuleSeps[0],
-        capsuleSlots[1].el,
-        capsuleSeps[1],
-        capsuleSlots[2].el,
-        capsuleSeps[2],
-        capsuleSlots[3].el,
-        capsuleSeps[3],
-        capsuleSlots[4].el,
-      ]
-    );
-
-    const capsuleCluster = h('div', { className: 'preview-capsule-cluster' }, [
-      multiBtn,
-      capsuleBtn,
-    ]);
-
-    // Contextual host chrome affordances for Titlebar vs Composer vs Sidebar-only
-    const titlebarLeftMock = h('div', { className: 'preview-host-left is-titlebar' }, [
-      h('span', { className: 'preview-win-title', text: 'Antigravity' }),
-    ]);
-    const composerLeftMock = h(
-      'div',
-      { className: 'preview-host-left is-composer', hidden: true },
-      [
-        h('span', { className: 'preview-composer-chip' }, [
-          h('span', { text: 'Carbon (High)' }),
-          createSvgIcon('chevron-down', { size: 10 }),
-        ]),
-      ]
-    );
-
-    const composerSendMock = h(
-      'span',
-      { className: 'preview-composer-send', 'aria-hidden': 'true', hidden: true },
-      [createSvgIcon('arrow-up', { size: 11 })]
-    );
-
-    const hostBarEl = h(
-      'div',
-      { className: 'preview-capsule-bar', 'data-mount-mode': 'dual' },
-      [titlebarLeftMock, composerLeftMock, capsuleCluster, composerSendMock]
-    );
-
-    const sidebarHintEl = h('div', {
-      className: 'preview-sidebar-note',
-      hidden: true,
-      text: t('settings.str.previewMountSidebarHint'),
-    });
-
-    const rootEl = h('div', { className: 'capsule-preview-widget' }, [hostBarEl, sidebarHintEl]);
-
-    function update({ data } = {}) {
-      const settings = data?.settings || {};
-      const mountMode = normalizeClientWindowMountMode(
-        settings.windowMountMode,
-        settings.enableWindowOverlay
-      );
-      const showMulti = settings.showTopbarMultiSession !== false;
-      const slotKeys = normalizeClientTopbarSlots(settings.topbarCapsuleSlots);
-
-      const isComposer = mountMode === 'composer';
-      const isSidebar = mountMode === 'sidebar';
-      patchAttr(hostBarEl, 'data-mount-mode', mountMode);
-      patchClasses(hostBarEl, {
-        'is-composer': isComposer,
-        'is-sidebar-only': isSidebar,
-      });
-
-      patchAttr(titlebarLeftMock, 'hidden', isComposer);
-      patchAttr(composerLeftMock, 'hidden', !isComposer);
-      patchAttr(composerSendMock, 'hidden', !isComposer);
-      patchAttr(sidebarHintEl, 'hidden', !isSidebar);
-      patchText(sidebarHintEl, t('settings.str.previewMountSidebarHint'));
-
-      patchAttr(multiBtn, 'hidden', !showMulti);
-
-      if (!data) {
-        patchClasses(multiBtn, { 'is-running': false, 'is-waiting': false });
-        patchCapsuleOdometerText(multiLabel, t('capsule.multiZero'), { resetKey: 'multi' });
-        syncCapsuleSlotNodes(capsuleSlots, capsuleSeps, slotKeys, { hasTelemetry: false });
-        return;
-      }
-
-      const { agents, scopedConv, ctxAgent, aggregated } = resolveScopedConversation(
-        data,
-        'all',
-        resolveOverlayCtxInspectorAgentId(data, 'auto')
-      );
-      const slotCtx = buildCapsuleSlotContext(data, { scopedConv, ctxAgent, aggregated });
-      const { runningCount, hasWaiting, multiBtnText } = resolveMultiSessionCapsuleState(data, {
-        agents,
-        aggregated,
-        contextUsedPct: slotCtx.usedPct,
-      });
-
-      patchClasses(multiBtn, {
-        'is-running': runningCount > 0 && !hasWaiting,
-        'is-waiting': runningCount > 0 && hasWaiting,
-      });
-      patchCapsuleOdometerText(multiLabel, multiBtnText, { resetKey: 'multi' });
-
-      patchClasses(capsuleBtn, { 'is-running': slotCtx.isRunning });
-      syncCapsuleSlotNodes(capsuleSlots, capsuleSeps, slotKeys, slotCtx);
-    }
-
-    return {
-      el: rootEl,
-      refs: {
-        update,
-        multiBtn,
-        capsuleBtn,
-        capsuleSlots,
-        capsuleSeps,
-        hostBarEl,
-      },
-    };
-  },
-});
-return { RING_RADIUS, RING_CIRCUMFERENCE, tokenizeCapsuleOdometerText, patchCapsuleOdometerText, buildCapsuleSlotContext, resolveMultiSessionCapsuleState, createCapsuleSlotNode, syncCapsuleSlotNodes, CapsuleBarWidget };
 })();
 
 // --- src/components/widgets/StepTableWidget.js ---
@@ -30190,1681 +28664,13 @@ const ThemeColorPicker = defineComponent({
 return { ThemeColorPicker };
 })();
 
-// --- src/components/settings/BridgeStatusNotice.js ---
-const { BridgeStatusNotice } = (() => {
-/**
- * @fileoverview Shared CDP / Window Bridge diagnostic & one-click relaunch card (`BridgeStatusNotice.js`).
- * Surfaces automatic shortcut provisioning status and a one-click host relaunch button when
- * Antigravity 2.33.0+ runs without an active `DevToolsActivePort` (`no_devtools_port` / `cdp_unreachable`).
- */
-
-
-const LAUNCH_FLAG_TEXT = '--remote-debugging-port=0';
-
-const BridgeStatusNotice = defineComponent({
-  name: 'BridgeStatusNotice',
-  setup({ props, onCleanup }) {
-    let contextMode = Boolean(props?.contextMode);
-    const dismissible = Boolean(props?.dismissible);
-    let lastPayload = {
-      visible: false,
-      windowBridge: null,
-      hostPlatform: 'win32',
-    };
-    let dismissed = false;
-    let relaunchState = 'idle'; // 'idle' | 'relaunching' | 'failed'
-    let relaunchResetTimer = null;
-    let destroyed = false;
-    const copyFeedback = createCopiedFeedbackController({
-      durationMs: 1800,
-      onCleanup,
-      onChange: () => {
-        if (!destroyed) syncActionButtons();
-      },
-    });
-
-    const headIconEl = createSvgIcon('warning', { size: 13, className: 'settings-bridge-icon' });
-    const titleEl = h('strong', { className: 'settings-bridge-title', text: '' });
-    const bodyEl = h('p', { className: 'settings-bridge-desc', text: '' });
-
-    const dismissBtnEl = dismissible
-      ? h(
-          'button',
-          {
-            type: 'button',
-            className: 'btn-ghost-sm settings-bridge-dismiss-btn',
-            'aria-label': t('settings.bridge.dismissAria'),
-            title: t('settings.bridge.dismissAria'),
-            onClick: () => {
-              dismissed = true;
-              render();
-              props?.onDismiss?.();
-            },
-          },
-          [createSvgIcon('close', { size: 11 })]
-        )
-      : null;
-
-    const relaunchBtnIconEl = createSvgIcon('refresh', { size: 11 });
-    const relaunchBtnTextEl = h('span', {
-      className: 'settings-bridge-relaunch-text',
-      text: t('settings.bridge.relaunchBtn'),
-    });
-    const relaunchBtnEl = h(
-      'button',
-      {
-        type: 'button',
-        className: 'settings-bridge-relaunch-btn',
-        onClick: async () => {
-          if (relaunchState === 'relaunching' || destroyed) return;
-          relaunchState = 'relaunching';
-          if (relaunchResetTimer) {
-            clearTimeout(relaunchResetTimer);
-            relaunchResetTimer = null;
-          }
-          syncActionButtons();
-          try {
-            const res = await triggerBridgeHostRelaunch();
-            if (destroyed) return;
-            if (!res || res.ok === false) {
-              relaunchState = 'failed';
-              syncActionButtons();
-              relaunchResetTimer = setTimeout(() => {
-                relaunchResetTimer = null;
-                if (destroyed) return;
-                relaunchState = 'idle';
-                syncActionButtons();
-              }, 3500);
-              relaunchResetTimer?.unref?.();
-              return;
-            }
-            // Reset button if host is still open after 9s (e.g. cancelled close prompt)
-            relaunchResetTimer = setTimeout(() => {
-              relaunchResetTimer = null;
-              if (destroyed) return;
-              relaunchState = 'idle';
-              syncActionButtons();
-            }, 9000);
-            relaunchResetTimer?.unref?.();
-          } catch {
-            if (destroyed) return;
-            relaunchState = 'failed';
-            syncActionButtons();
-            relaunchResetTimer = setTimeout(() => {
-              relaunchResetTimer = null;
-              if (destroyed) return;
-              relaunchState = 'idle';
-              syncActionButtons();
-            }, 3500);
-            relaunchResetTimer?.unref?.();
-          }
-        },
-      },
-      [relaunchBtnIconEl, relaunchBtnTextEl]
-    );
-
-    const copyBtnIconEl = createSvgIcon('copy', { size: 11 });
-    const copyBtnTextEl = h('span', {
-      className: 'settings-bridge-copy-text',
-      text: t('settings.bridge.copyFlagBtn', { cmd: LAUNCH_FLAG_TEXT }),
-    });
-    const copyBtnEl = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-ghost-sm settings-bridge-copy-btn',
-        onClick: async () => {
-          await copyPlainTextToClipboard(LAUNCH_FLAG_TEXT);
-          if (destroyed) return;
-          copyFeedback.trigger(true);
-        },
-      },
-      [copyBtnIconEl, copyBtnTextEl]
-    );
-
-    const headLeftEl = h('div', { className: 'settings-bridge-head-main' }, [headIconEl, titleEl]);
-    const headRowEl = h(
-      'div',
-      { className: 'settings-bridge-head' },
-      dismissBtnEl ? [headLeftEl, dismissBtnEl] : [headLeftEl]
-    );
-    const actionsRowEl = h('div', { className: 'settings-bridge-actions' }, [
-      relaunchBtnEl,
-      copyBtnEl,
-    ]);
-
-    const rootEl = h(
-      'div',
-      {
-        className: 'settings-bridge-notice',
-        role: 'status',
-        hidden: true,
-      },
-      [headRowEl, bodyEl, actionsRowEl]
-    );
-
-    function syncActionButtons() {
-      const canRelaunch = lastPayload.windowBridge?.canRelaunch !== false;
-      const needsAuth = Boolean(lastPayload.windowBridge?.hasReadOnlyShortcuts);
-      patchAttr(relaunchBtnEl, 'hidden', !canRelaunch);
-      patchAttr(relaunchBtnEl, 'disabled', relaunchState === 'relaunching');
-      patchText(
-        relaunchBtnTextEl,
-        relaunchState === 'relaunching'
-          ? t('settings.bridge.relaunchingBtn')
-          : relaunchState === 'failed'
-            ? t('settings.bridge.relaunchFailed')
-            : needsAuth
-              ? t('settings.bridge.relaunchAuthBtn')
-              : t('settings.bridge.relaunchBtn')
-      );
-
-      const isCopied = copyFeedback.isCopied(true);
-      patchSvgIcon(copyBtnIconEl, isCopied ? 'check' : 'copy');
-      patchText(
-        copyBtnTextEl,
-        isCopied
-          ? t('settings.bridge.copiedBtn')
-          : t('settings.bridge.copyFlagBtn', { cmd: LAUNCH_FLAG_TEXT })
-      );
-
-      if (dismissBtnEl) {
-        const aria = t('settings.bridge.dismissAria');
-        patchAttr(dismissBtnEl, 'aria-label', aria);
-        patchAttr(dismissBtnEl, 'title', aria);
-      }
-    }
-
-    function render() {
-      const wb = lastPayload.windowBridge;
-      const state = String(wb?.state || '').trim();
-      if (state === 'active') {
-        dismissed = false;
-      }
-      const shouldShow =
-        !dismissed &&
-        Boolean(lastPayload.visible) &&
-        !isWindowOverlayMode() &&
-        (state === 'no_devtools_port' || state === 'cdp_unreachable');
-
-      patchAttr(rootEl, 'hidden', !shouldShow);
-      if (!shouldShow) return;
-
-      const plat = String(lastPayload.hostPlatform || '').trim().toLowerCase();
-      const hasReadOnlyShortcuts = Boolean(wb?.hasReadOnlyShortcuts);
-      const isMacDesktop = plat === 'darwin' && !wb?.argvConfigured;
-      const isAutoConfigured = Boolean(
-        wb?.launcherConfigured || wb?.argvUpdatedThisBoot || wb?.argvConfigured
-      );
-      const useRestartTheme = !hasReadOnlyShortcuts && (isAutoConfigured || isMacDesktop);
-
-      patchClasses(rootEl, {
-        'is-restart': useRestartTheme,
-        'is-warn': !useRestartTheme,
-      });
-      patchSvgIcon(headIconEl, useRestartTheme ? 'refresh' : 'warning');
-
-      let titleText = '';
-      let bodyText = '';
-      if (hasReadOnlyShortcuts) {
-        titleText = contextMode
-          ? t('settings.bridge.ctxReadOnlyTitle')
-          : t('settings.bridge.readOnlyTitle');
-        bodyText = t('settings.bridge.readOnlyBody');
-      } else if (isMacDesktop) {
-        titleText = contextMode
-          ? t('settings.bridge.ctxMacTitle')
-          : t('settings.bridge.macTitle');
-        bodyText = t('settings.bridge.guideMac');
-      } else if (isAutoConfigured) {
-        titleText = contextMode
-          ? t('settings.bridge.ctxRestartTitle')
-          : t('settings.bridge.restartTitle');
-        bodyText = t('settings.bridge.restartBody');
-      } else {
-        titleText = contextMode
-          ? t('settings.bridge.ctxTitle')
-          : state === 'cdp_unreachable'
-            ? t('settings.bridge.unreachableTitle')
-            : t('settings.bridge.noPortTitle');
-        bodyText = plat === 'linux' ? t('settings.bridge.guideLinux') : t('settings.bridge.guideWin');
-      }
-
-      patchText(titleEl, titleText);
-      patchText(bodyEl, bodyText);
-      syncActionButtons();
-    }
-
-    function update(next = {}) {
-      if (typeof next.contextMode === 'boolean') {
-        contextMode = next.contextMode;
-      }
-      lastPayload = {
-        ...lastPayload,
-        ...next,
-      };
-      render();
-    }
-
-    onCleanup(() => {
-      destroyed = true;
-      if (relaunchResetTimer) {
-        clearTimeout(relaunchResetTimer);
-        relaunchResetTimer = null;
-      }
-    });
-
-    return {
-      el: rootEl,
-      refs: {
-        update,
-        refreshLabels: render,
-        relaunchBtnEl,
-        copyBtnEl,
-        dismissBtnEl,
-      },
-    };
-  },
-});
-return { BridgeStatusNotice };
-})();
-
-// --- src/components/settings/SessionMigrationCard.js ---
-const { SessionMigrationCard } = (() => {
-/**
- * @fileoverview 跨端会话按需迁移设置卡片 (`SessionMigrationCard.js`)。
- * 仅当本机检测到 ≥2 个 Antigravity 客户端目录时展示，支持自由勾选根会话以完整迁移或克隆副本到目标端。
- */
-
-
-const SMIG_OUTSIDE_PROJECT_ID = 'outside-of-project';
-
-function smigGetClientLabel(clientId) {
-  if (clientId === 'cli') return t('settings.oth.migClientCli');
-  if (clientId === 'ide_legacy') return t('settings.oth.migClientIdeLegacy');
-  return t('settings.oth.migClientDesktop');
-}
-
-function smigGetModeOptions() {
-  return [
-    { value: 'move', label: t('settings.oth.migModeMove') },
-    { value: 'clone', label: t('settings.oth.migModeClone') },
-  ];
-}
-
-function smigFormatAge(epochMs) {
-  const ts = Number(epochMs || 0);
-  if (!Number.isFinite(ts) || ts <= 0) return '';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  const isEn = isEnglishLocale();
-  if (diffSec < 60) return isEn ? 'just now' : '刚刚';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return isEn ? `${diffMin}m ago` : `${diffMin}分钟前`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return isEn ? `${diffHr}h ago` : `${diffHr}小时前`;
-  const diffDay = Math.floor(diffHr / 24);
-  return isEn ? `${diffDay}d ago` : `${diffDay}天前`;
-}
-
-const SessionMigrationCard = defineComponent({
-  name: 'SessionMigrationCard',
-  setup({ props, onCleanup }) {
-    const loadCatalogFn =
-      typeof props?.loadCatalog === 'function' ? props.loadCatalog : fetchSessionMigrationCatalog;
-    const runMigrateFn =
-      typeof props?.runMigrate === 'function' ? props.runMigrate : executeSessionMigration;
-
-    let catalog = null;
-    let hasLoadedOnce = false;
-    let isLoading = false;
-    let isMigrating = false;
-    let destroyed = false;
-    let bodyMounted = false;
-    let sourceClient = '';
-    let targetClient = '';
-    let migrationMode = 'move';
-    let targetProjectId = '';
-    let searchQuery = '';
-    const selectedIds = new Set();
-    let lastResult = null;
-    let copiedCmdId = '';
-    let copiedTimer = null;
-
-    let titleEl = null;
-    let descEl = null;
-    let refreshBtnText = null;
-    let refreshBtn = null;
-    let sourceLabelEl = null;
-    let targetLabelEl = null;
-    let modeLabelEl = null;
-    let modeSeg = null;
-    let modeHintEl = null;
-    let projectLabelEl = null;
-    let sourceSelect = null;
-    let targetSelect = null;
-    let projectSelect = null;
-    let projectFieldWrap = null;
-    let searchInput = null;
-    let searchClearBtn = null;
-    let toggleAllBtn = null;
-    let selectedCountEl = null;
-    let listEl = null;
-    let listScrollbar = null;
-    let migrateBtnText = null;
-    let migrateBtn = null;
-    let resultBoxEl = null;
-
-    const rootEl = h('section', { className: 'panel smig-panel', hidden: true });
-
-    function ensureBodyMounted() {
-      if (bodyMounted) return;
-      bodyMounted = true;
-
-      titleEl = h('span', { text: t('settings.oth.migTitle') });
-      descEl = h('p', { className: 'settings-hint-text smig-desc', text: t('settings.oth.migDesc') });
-      refreshBtnText = h('span', { text: t('settings.oth.migRefreshBtn') });
-      refreshBtn = h(
-        'button',
-        {
-          type: 'button',
-          className: 'btn-ghost-sm smig-refresh-btn',
-          onClick: () => {
-            void loadCatalog(true);
-          },
-        },
-        [createSvgIcon('refresh', { size: 12 }), refreshBtnText]
-      );
-
-      sourceLabelEl = h('span', { className: 'form-label', text: t('settings.oth.migSourceLabel') });
-      targetLabelEl = h('span', { className: 'form-label', text: t('settings.oth.migTargetLabel') });
-      modeLabelEl = h('span', { className: 'form-label', text: t('settings.oth.migModeLabel') });
-      modeSeg = SegmentedControl({
-        ariaLabel: t('settings.oth.migModeLabel'),
-        modelValue: migrationMode,
-        options: smigGetModeOptions(),
-        onUpdateModelValue: (val) => {
-          if (!val || val === migrationMode) return;
-          migrationMode = val;
-          lastResult = null;
-          syncModeControls();
-          renderResultBox();
-        },
-      });
-      modeSeg.el.classList?.add('smig-mode-seg');
-      modeHintEl = h('span', {
-        className: 'settings-hint-text smig-mode-hint',
-        text: t('settings.oth.migModeMoveHint'),
-      });
-      projectLabelEl = h('span', { className: 'form-label', text: t('settings.oth.migProjectLabel') });
-
-      sourceSelect = CustomSelect({
-        ariaLabel: t('settings.oth.migSourceLabel'),
-        modelValue: '',
-        options: [],
-        onUpdateModelValue: (val) => {
-          if (!val || val === sourceClient) return;
-          sourceClient = val;
-          selectedIds.clear();
-          lastResult = null;
-          ensureValidTarget();
-          syncControlsAndList();
-        },
-      });
-
-      targetSelect = CustomSelect({
-        ariaLabel: t('settings.oth.migTargetLabel'),
-        modelValue: '',
-        options: [],
-        onUpdateModelValue: (val) => {
-          if (!val || val === targetClient) return;
-          targetClient = val;
-          lastResult = null;
-          syncControlsAndList();
-        },
-      });
-
-      projectSelect = CustomSelect({
-        ariaLabel: t('settings.oth.migProjectLabel'),
-        modelValue: '',
-        options: [],
-        className: 'smig-project-select',
-        onUpdateModelValue: (val) => {
-          targetProjectId = String(val || '');
-        },
-      });
-
-      projectFieldWrap = h('div', { className: 'form-row smig-field' }, [
-        projectLabelEl,
-        projectSelect.el,
-      ]);
-
-      const searchBox = createSearchInput({
-        wrapClassName: 'smig-search-wrap',
-        iconClassName: 'smig-search-icon',
-        inputClassName: 'smig-search-input',
-        clearClassName: 'smig-search-clear',
-        placeholder: t('settings.oth.migSearchPlaceholder'),
-        clearAriaLabel: t('select.clearSearch'),
-        closeIconSize: 10,
-        onInput: (val) => {
-          searchQuery = String(val || '').trim();
-          renderSessionList();
-        },
-        onClear: () => {
-          searchQuery = '';
-          renderSessionList();
-          searchInput.focus?.();
-        },
-      });
-      searchInput = searchBox.inputEl;
-      searchClearBtn = searchBox.clearBtnEl;
-      const searchWrap = searchBox.el;
-
-      toggleAllBtn = h('button', {
-        type: 'button',
-        className: 'btn-ghost-sm smig-toggle-all-btn',
-        text: t('settings.oth.migSelectAll'),
-        onClick: () => {
-          const selectable = getFilteredSessions().filter((s) => !s.isRunning);
-          if (selectable.length === 0) return;
-          const allSelected = selectable.every((s) => selectedIds.has(s.cascadeId));
-          if (allSelected) {
-            for (const s of selectable) selectedIds.delete(s.cascadeId);
-          } else {
-            for (const s of selectable) selectedIds.add(s.cascadeId);
-          }
-          renderSessionList();
-        },
-      });
-
-      selectedCountEl = h('span', { className: 'smig-count-meta', text: '' });
-      listEl = h('div', { className: 'smig-list', role: 'list' });
-      listScrollbar = CustomScrollbar({
-        className: 'smig-scroll-host',
-        contentEl: listEl,
-      });
-
-      migrateBtnText = h('span', {
-        text: t('settings.oth.migActionBtn', { count: 0 }),
-      });
-      migrateBtn = h(
-        'button',
-        {
-          type: 'button',
-          className: 'btn-primary smig-migrate-btn',
-          disabled: true,
-          onClick: () => {
-            void handleMigrate();
-          },
-        },
-        [createSvgIcon('copy', { size: 12 }), migrateBtnText]
-      );
-
-      resultBoxEl = h('div', { className: 'smig-result', hidden: true });
-
-      const children = [
-        h('div', { className: 'panel-header' }, [
-          h('span', { className: 'panel-title' }, [
-            createSvgIcon('layers', { size: 13 }),
-            titleEl,
-          ]),
-          refreshBtn,
-        ]),
-        descEl,
-        h('div', { className: 'smig-direction-grid' }, [
-          h('div', { className: 'form-row smig-field' }, [sourceLabelEl, sourceSelect.el]),
-          h('div', { className: 'form-row smig-field' }, [targetLabelEl, targetSelect.el]),
-        ]),
-        h('div', { className: 'smig-mode-block' }, [
-          h('div', { className: 'settings-inline-row smig-mode-row' }, [
-            modeLabelEl,
-            modeSeg.el,
-          ]),
-          modeHintEl,
-        ]),
-        projectFieldWrap,
-        h('div', { className: 'smig-toolbar' }, [
-          searchWrap,
-          toggleAllBtn,
-          selectedCountEl,
-        ]),
-        listScrollbar.el,
-        h('div', { className: 'smig-footer' }, [migrateBtn]),
-        resultBoxEl,
-      ];
-      for (const child of children) {
-        rootEl.appendChild(child);
-      }
-    }
-
-    function getDetectedClients() {
-      return Array.isArray(catalog?.clients) ? catalog.clients.filter((c) => c.exists) : [];
-    }
-
-    function getTargetClientsFor(srcId) {
-      return getDetectedClients().filter((c) => c.canBeTarget && c.id !== srcId);
-    }
-
-    function ensureValidSelectionDefaults() {
-      const detected = getDetectedClients();
-      if (detected.length < 2) {
-        sourceClient = '';
-        targetClient = '';
-        return;
-      }
-      const validSources = detected.filter((c) => getTargetClientsFor(c.id).length > 0);
-      if (!validSources.some((c) => c.id === sourceClient)) {
-        const cliClient = validSources.find((c) => c.id === 'cli' && c.sessionCount > 0);
-        const firstWithSessions = validSources.find((c) => c.sessionCount > 0);
-        sourceClient = (cliClient || firstWithSessions || validSources[0])?.id || '';
-      }
-      ensureValidTarget();
-
-      const projects = Array.isArray(catalog?.desktopProjects) ? catalog.desktopProjects : [];
-      if (!projects.some((p) => p.projectId === targetProjectId)) {
-        const preferred = projects.find((p) => !p.isOutsideProject) || projects[0];
-        targetProjectId = preferred?.projectId || SMIG_OUTSIDE_PROJECT_ID;
-      }
-    }
-
-    function ensureValidTarget() {
-      const targets = getTargetClientsFor(sourceClient);
-      if (!targets.some((c) => c.id === targetClient)) {
-        const preferDesktop = targets.find((c) => c.id === 'desktop');
-        targetClient = (preferDesktop || targets[0])?.id || '';
-      }
-    }
-
-    function getCurrentSourceSessions() {
-      const list = catalog?.sessionsByClient?.[sourceClient];
-      return Array.isArray(list) ? list : [];
-    }
-
-    function getFilteredSessions() {
-      const all = getCurrentSourceSessions();
-      if (!searchQuery) return all;
-      const needle = searchQuery.toLowerCase();
-      return all.filter((item) => {
-        const haystack = [
-          item.title,
-          item.workspaceName,
-          item.workspacePath,
-          item.cascadeId,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(needle);
-      });
-    }
-
-    function resolveProjectDisplayLabel(projectId) {
-      if (!projectId || projectId === SMIG_OUTSIDE_PROJECT_ID) {
-        return t('settings.oth.migProjectOutside');
-      }
-      const projects = Array.isArray(catalog?.desktopProjects) ? catalog.desktopProjects : [];
-      const found = projects.find((p) => p.projectId === projectId);
-      return found?.name || projectId.slice(0, 8);
-    }
-
-    function syncModeControls() {
-      if (!bodyMounted) return;
-      modeSeg?.setProps({
-        ariaLabel: t('settings.oth.migModeLabel'),
-        modelValue: migrationMode,
-        options: smigGetModeOptions(),
-      });
-      patchText(
-        modeHintEl,
-        migrationMode === 'clone'
-          ? t('settings.oth.migModeCloneHint')
-          : t('settings.oth.migModeMoveHint')
-      );
-    }
-
-    function formatMigrationError(code) {
-      if (code === 'source_locked') return t('settings.oth.migErrLocked');
-      if (code === 'target_already_exists') return t('settings.oth.migErrExists');
-      if (code === 'session_running') return t('settings.oth.migErrRunning');
-      return t('settings.oth.migFailed', { reason: code || 'unknown_error' });
-    }
-
-    function syncControlsAndList() {
-      const visible = Boolean(catalog?.available);
-      patchAttr(rootEl, 'hidden', !visible);
-      if (!visible) {
-        props?.onLayoutChange?.();
-        return;
-      }
-      ensureBodyMounted();
-      syncModeControls();
-
-      const detected = getDetectedClients();
-      const sourceOptions = detected
-        .filter((c) => getTargetClientsFor(c.id).length > 0)
-        .map((c) => ({
-          value: c.id,
-          label: smigGetClientLabel(c.id),
-          meta: String(c.sessionCount),
-        }));
-      const targetOptions = getTargetClientsFor(sourceClient).map((c) => ({
-        value: c.id,
-        label: smigGetClientLabel(c.id),
-      }));
-      const projectOptions = (catalog?.desktopProjects || []).map((p) =>
-        p.isOutsideProject
-          ? { value: p.projectId, label: t('settings.oth.migProjectOutside') }
-          : {
-              value: p.projectId,
-              label: p.name || p.projectId.slice(0, 8),
-              meta: p.workspacePath || '',
-            }
-      );
-
-      sourceSelect.setProps({
-        ariaLabel: t('settings.oth.migSourceLabel'),
-        modelValue: sourceClient,
-        options: sourceOptions,
-      });
-      targetSelect.setProps({
-        ariaLabel: t('settings.oth.migTargetLabel'),
-        modelValue: targetClient,
-        options: targetOptions,
-      });
-      projectSelect.setProps({
-        ariaLabel: t('settings.oth.migProjectLabel'),
-        modelValue: targetProjectId,
-        options: projectOptions,
-      });
-      patchAttr(projectFieldWrap, 'hidden', targetClient !== 'desktop');
-
-      renderSessionList();
-      renderResultBox();
-      props?.onLayoutChange?.();
-    }
-
-    function renderSessionList() {
-      const all = getCurrentSourceSessions();
-      const filtered = getFilteredSessions();
-
-      // 清理已不在当前来源中的选中 ID
-      const validSet = new Set(all.filter((s) => !s.isRunning).map((s) => s.cascadeId));
-      for (const id of [...selectedIds]) {
-        if (!validSet.has(id)) selectedIds.delete(id);
-      }
-
-      const selectableFiltered = filtered.filter((s) => !s.isRunning);
-      const allSelected =
-        selectableFiltered.length > 0 &&
-        selectableFiltered.every((s) => selectedIds.has(s.cascadeId));
-      patchText(
-        toggleAllBtn,
-        allSelected ? t('settings.oth.migClearSel') : t('settings.oth.migSelectAll')
-      );
-      patchAttr(toggleAllBtn, 'disabled', selectableFiltered.length === 0 || isMigrating);
-      patchText(
-        selectedCountEl,
-        t('settings.oth.migSelectedCount', {
-          selected: selectedIds.size,
-          total: filtered.length,
-        })
-      );
-
-      while (listEl.firstChild) {
-        listEl.removeChild(listEl.firstChild);
-      }
-
-      if (all.length === 0) {
-        listEl.appendChild(h('div', { className: 'smig-empty', text: t('settings.oth.migEmpty') }));
-      } else if (filtered.length === 0) {
-        listEl.appendChild(
-          h('div', { className: 'smig-empty', text: t('settings.oth.migNoMatch') })
-        );
-      } else {
-        for (const item of filtered) {
-          const checked = selectedIds.has(item.cascadeId);
-          const disabled = Boolean(item.isRunning || isMigrating);
-          const checkIcon = createSvgIcon('check', { size: 10 });
-          patchAttr(checkIcon, 'hidden', !checked);
-          const checkboxEl = h(
-            'span',
-            {
-              className: `select-checkbox smig-checkbox${checked ? ' is-checked' : ''}`,
-              'aria-hidden': 'true',
-            },
-            [checkIcon]
-          );
-
-          const toggleItem = () => {
-            if (item.isRunning || isMigrating) return;
-            if (selectedIds.has(item.cascadeId)) {
-              selectedIds.delete(item.cascadeId);
-            } else {
-              selectedIds.add(item.cascadeId);
-            }
-            renderSessionList();
-          };
-
-          const metaParts = [t('settings.oth.migStepsUnit', { count: item.stepCount })];
-          const age = smigFormatAge(item.lastModifiedMs);
-          if (age) metaParts.push(age);
-
-          const subChildren = [];
-          if (item.workspacePath || item.workspaceName) {
-            subChildren.push(
-              h('span', {
-                className: 'smig-item-ws',
-                text: item.workspacePath || item.workspaceName,
-                title: item.workspacePath || item.workspaceName,
-              })
-            );
-          }
-          if (item.isRunning) {
-            subChildren.push(
-              h('span', {
-                className: 'smig-item-running',
-                text: t('settings.oth.migRunningTag'),
-              })
-            );
-          }
-
-          const rowEl = h(
-            'button',
-            {
-              type: 'button',
-              role: 'checkbox',
-              'aria-checked': checked ? 'true' : 'false',
-              disabled,
-              className: `smig-item${checked ? ' is-selected' : ''}${item.isRunning ? ' is-running' : ''}`,
-              onClick: toggleItem,
-            },
-            [
-              checkboxEl,
-              h('span', { className: 'smig-item-body' }, [
-                h('span', { className: 'smig-item-top' }, [
-                  h('span', {
-                    className: 'smig-item-title',
-                    text: item.title || item.cascadeId.slice(0, 8),
-                    title: item.title || item.cascadeId,
-                  }),
-                  h('span', { className: 'smig-item-meta', text: metaParts.join(' · ') }),
-                ]),
-                ...(subChildren.length > 0
-                  ? [h('span', { className: 'smig-item-sub' }, subChildren)]
-                  : []),
-              ]),
-            ]
-          );
-          listEl.appendChild(rowEl);
-        }
-      }
-
-      listScrollbar?.refresh?.();
-
-      patchAttr(migrateBtn, 'disabled', isMigrating || selectedIds.size === 0 || !targetClient);
-      patchText(
-        migrateBtnText,
-        isMigrating
-          ? t('settings.oth.migRunningBtn')
-          : t('settings.oth.migActionBtn', { count: selectedIds.size })
-      );
-    }
-
-    function renderResultBox() {
-      if (!lastResult) {
-        patchAttr(resultBoxEl, 'hidden', true);
-        return;
-      }
-      patchAttr(resultBoxEl, 'hidden', false);
-      patchClasses(resultBoxEl, {
-        'is-ok': Boolean(lastResult.ok),
-        'is-err': !lastResult.ok,
-      });
-
-      while (resultBoxEl.firstChild) {
-        resultBoxEl.removeChild(resultBoxEl.firstChild);
-      }
-
-      if (!lastResult.ok) {
-        resultBoxEl.appendChild(
-          h('div', {
-            className: 'smig-result-msg',
-            text: formatMigrationError(lastResult.error),
-          })
-        );
-        return;
-      }
-
-      const partialSuffix =
-        lastResult.failedCount > 0
-          ? t('settings.oth.migPartialWarn', { failed: lastResult.failedCount })
-          : '';
-      const baseMsg =
-        lastResult.targetClient === 'cli'
-          ? t('settings.oth.migDoneCli', { count: lastResult.migratedCount })
-          : t('settings.oth.migDoneDesktop', {
-              count: lastResult.migratedCount,
-              project: resolveProjectDisplayLabel(lastResult.targetProjectId),
-            });
-
-      resultBoxEl.appendChild(
-        h('div', { className: 'smig-result-msg', text: `${baseMsg}${partialSuffix}` })
-      );
-
-      if (lastResult.targetClient === 'desktop' && isWindowOverlayMode()) {
-        resultBoxEl.appendChild(
-          h('div', { className: 'smig-result-actions' }, [
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'btn-secondary smig-result-btn',
-                onClick: () => {
-                  if (typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
-                    window.location.reload();
-                  }
-                },
-              },
-              [createSvgIcon('refresh', { size: 11 }), h('span', { text: t('settings.oth.migReloadBtn') })]
-            ),
-          ])
-        );
-      }
-
-      if (lastResult.targetClient === 'cli') {
-        const okItems = (lastResult.results || []).filter((r) => r.ok && r.resumeCommand);
-        if (okItems.length > 0) {
-          const cmdWrap = h('div', { className: 'smig-cmd-list' });
-          for (const item of okItems.slice(0, 6)) {
-            const isCopied = copiedCmdId === item.newCascadeId;
-            const copyBtn = h(
-              'button',
-              {
-                type: 'button',
-                className: 'btn-ghost-sm smig-cmd-copy',
-                text: isCopied ? t('settings.oth.migCopied') : t('settings.oth.migCopyCmd'),
-                onClick: async () => {
-                  const ok = await copyPlainTextToClipboard(item.resumeCommand);
-                  if (!ok || destroyed) return;
-                  copiedCmdId = item.newCascadeId;
-                  renderResultBox();
-                  if (copiedTimer) clearTimeout(copiedTimer);
-                  copiedTimer = setTimeout(() => {
-                    copiedTimer = null;
-                    if (!destroyed && copiedCmdId === item.newCascadeId) {
-                      copiedCmdId = '';
-                      renderResultBox();
-                    }
-                  }, 2000);
-                },
-              }
-            );
-            cmdWrap.appendChild(
-              h('div', { className: 'smig-cmd-row' }, [
-                h('code', { className: 'smig-cmd-code', text: item.resumeCommand }),
-                copyBtn,
-              ])
-            );
-          }
-          resultBoxEl.appendChild(cmdWrap);
-        }
-      }
-    }
-
-    async function loadCatalog(force = false) {
-      if (isLoading || (hasLoadedOnce && !force)) return;
-      isLoading = true;
-      if (refreshBtn) patchAttr(refreshBtn, 'disabled', true);
-      try {
-        const res = await loadCatalogFn();
-        if (destroyed) return;
-        hasLoadedOnce = true;
-        if (res && typeof res === 'object') {
-          catalog = res;
-          ensureValidSelectionDefaults();
-          syncControlsAndList();
-        }
-      } catch {
-        // 本地目录或 API 暂不可用时静默隐藏卡片，避免干扰其他设置项
-        if (!destroyed && !catalog) {
-          patchAttr(rootEl, 'hidden', true);
-        }
-      } finally {
-        isLoading = false;
-        if (refreshBtn) patchAttr(refreshBtn, 'disabled', false);
-      }
-    }
-
-    async function handleMigrate() {
-      if (isMigrating || selectedIds.size === 0 || !sourceClient || !targetClient) return;
-      isMigrating = true;
-      lastResult = null;
-      renderSessionList();
-      renderResultBox();
-      try {
-        const payload = {
-          sourceClient,
-          targetClient,
-          mode: migrationMode,
-          cascadeIds: [...selectedIds],
-          ...(targetClient === 'desktop' ? { targetProjectId } : {}),
-        };
-        const res = await runMigrateFn(payload);
-        if (destroyed) return;
-        lastResult = res || { ok: false, error: 'empty_response' };
-        if (res?.ok) {
-          selectedIds.clear();
-          void loadCatalog(true);
-        }
-      } catch (err) {
-        if (!destroyed) {
-          lastResult = { ok: false, error: err?.message || 'request_failed' };
-        }
-      } finally {
-        isMigrating = false;
-        if (!destroyed) {
-          renderSessionList();
-          renderResultBox();
-          props?.onLayoutChange?.();
-        }
-      }
-    }
-
-    function refreshLabels() {
-      if (!bodyMounted) return;
-      patchText(titleEl, t('settings.oth.migTitle'));
-      patchText(descEl, t('settings.oth.migDesc'));
-      patchText(refreshBtnText, t('settings.oth.migRefreshBtn'));
-      patchText(sourceLabelEl, t('settings.oth.migSourceLabel'));
-      patchText(targetLabelEl, t('settings.oth.migTargetLabel'));
-      patchText(modeLabelEl, t('settings.oth.migModeLabel'));
-      syncModeControls();
-      patchText(projectLabelEl, t('settings.oth.migProjectLabel'));
-      patchAttr(searchInput, 'placeholder', t('settings.oth.migSearchPlaceholder'));
-      patchAttr(searchClearBtn, 'aria-label', t('select.clearSearch'));
-      if (catalog?.available) {
-        syncControlsAndList();
-      }
-    }
-
-    onCleanup(() => {
-      destroyed = true;
-      if (copiedTimer) {
-        clearTimeout(copiedTimer);
-        copiedTimer = null;
-      }
-      modeSeg?.destroy?.();
-      listScrollbar?.destroy?.();
-      sourceSelect?.destroy?.();
-      targetSelect?.destroy?.();
-      projectSelect?.destroy?.();
-    });
-
-    return {
-      el: rootEl,
-      refs: {
-        ensureLoaded: () => loadCatalog(false),
-        reload: () => loadCatalog(true),
-        refreshLabels,
-      },
-    };
-  },
-});
-return { SessionMigrationCard };
-})();
-
-// --- src/components/settings/HostI18nCard.js ---
-const { HostI18nCard } = (() => {
-/**
- * @fileoverview Self-contained Antigravity Host UI Language card (`HostI18nCard.js`).
- *
- * Mounted inside `SettingsGeneralTab` with minimal glue; manages:
- * - Language selection (`off` or any pack listed in repository `manifest.json`),
- * - Conditional Light / Deep translation depth switching (0-network hot switch),
- * - On-demand repository pack download, update, and local cache removal,
- * - CDP bridge notice when DevTools port is unavailable,
- * - Optional collapsed developer drawer to collect untranslated UI strings.
- */
-
-
-function formatHostI18nBytes(bytes) {
-  const num = Number(bytes || 0);
-  if (!Number.isFinite(num) || num <= 0) return '';
-  if (num < 1024) return `${num} B`;
-  return `${(num / 1024).toFixed(1)} KB`;
-}
-
-function getHostI18nDepthOptions() {
-  return [
-    { value: 'light', label: t('settings.hostI18n.depthLight') },
-    { value: 'deep', label: t('settings.hostI18n.depthDeep') },
-  ];
-}
-
-const HostI18nCard = defineComponent({
-  name: 'HostI18nCard',
-  setup({ props, onCleanup }) {
-    let status = null;
-    let draftLocale = HOST_I18N_OFF_LOCALE;
-    let draftDepth = 'light';
-    let latestWindowBridge = null;
-    let latestHostPlatform = 'win32';
-    let lastBridgeRenderSig = '';
-    let hasLoadedOnce = false;
-    let isBusy = false;
-    let isCollecting = false;
-    let destroyed = false;
-    let feedbackTimer = null;
-    let devExpanded = false;
-    let lastCollected = null;
-
-    const titleEl = h('span', { text: t('settings.hostI18n.title') });
-    const statusMsgEl = h('span', {
-      className: 'text-muted host-i18n-status-msg',
-      text: '',
-    });
-
-    function showFeedback(text, { isError = false, autoClearMs = 2800 } = {}) {
-      if (feedbackTimer) {
-        clearTimeout(feedbackTimer);
-        feedbackTimer = null;
-      }
-      patchText(statusMsgEl, text || '');
-      patchClasses(statusMsgEl, { 'is-error': Boolean(isError && text) });
-      if (text && autoClearMs > 0) {
-        feedbackTimer = setTimeout(() => {
-          feedbackTimer = null;
-          if (!destroyed) {
-            patchText(statusMsgEl, '');
-            patchClasses(statusMsgEl, { 'is-error': false });
-          }
-        }, autoClearMs);
-      }
-    }
-
-    function getPackList() {
-      return Array.isArray(status?.packs) ? status.packs : [];
-    }
-
-    function findPackByLocale(locale) {
-      return getPackList().find((p) => p.locale === locale) || null;
-    }
-
-    function buildLocaleOptions() {
-      const opts = [{ value: HOST_I18N_OFF_LOCALE, label: t('settings.hostI18n.langOff') }];
-      for (const pack of getPackList()) {
-        const displayName =
-          pack.nativeName && pack.nativeName !== pack.name
-            ? `${pack.nativeName} (${pack.locale})`
-            : `${pack.name || pack.locale} (${pack.locale})`;
-        const tag = pack.installed
-          ? t('settings.hostI18n.optInstalled', { ver: pack.installedVersion || pack.remoteVersion || '1.0.0' })
-          : t('settings.hostI18n.optRemote', {
-              size: formatHostI18nBytes(pack.remoteBytes) || 'pack',
-            });
-        opts.push({
-          value: pack.locale,
-          label: `${displayName} · ${tag}`,
-        });
-      }
-      if (
-        draftLocale !== HOST_I18N_OFF_LOCALE &&
-        !opts.some((o) => o.value === draftLocale)
-      ) {
-        opts.push({ value: draftLocale, label: draftLocale });
-      }
-      return opts;
-    }
-
-    const langLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.hostI18n.langLabel'),
-    });
-    const langSelect = CustomSelect({
-      ariaLabel: t('settings.hostI18n.langLabel'),
-      icon: 'globe',
-      modelValue: draftLocale,
-      options: buildLocaleOptions(),
-      onUpdateModelValue: async (val) => {
-        if (isBusy || destroyed) return;
-        const nextLocale = normalizeHostI18nLocale(val);
-        const targetPack = findPackByLocale(nextLocale);
-        const needsDownload =
-          nextLocale !== HOST_I18N_OFF_LOCALE && !targetPack?.installed;
-        isBusy = true;
-        draftLocale = nextLocale;
-        syncControls();
-        showFeedback(
-          needsDownload
-            ? t('settings.hostI18n.downloadingMsg', { locale: nextLocale })
-            : t('settings.saving'),
-          { autoClearMs: 0 }
-        );
-        try {
-          const res = await selectHostI18nLanguage(nextLocale, draftDepth);
-          if (destroyed) return;
-          applyStatusPayload(res);
-          if (res?.ok === false) {
-            showFeedback(res.error || t('settings.hostI18n.actionFailed'), {
-              isError: true,
-              autoClearMs: 5000,
-            });
-          } else if (nextLocale === HOST_I18N_OFF_LOCALE) {
-            showFeedback(t('settings.hostI18n.disabledMsg'), { autoClearMs: 2500 });
-          } else if (res?.downloaded) {
-            showFeedback(t('settings.hostI18n.downloadedAndAppliedMsg'), { autoClearMs: 3200 });
-          } else {
-            showFeedback(t('settings.hostI18n.appliedMsg'), { autoClearMs: 2200 });
-          }
-        } catch (err) {
-          if (!destroyed) {
-            if (status) applyStatusPayload(status);
-            showFeedback(err?.message || t('settings.hostI18n.actionFailed'), {
-              isError: true,
-              autoClearMs: 5000,
-            });
-          }
-        } finally {
-          isBusy = false;
-          if (!destroyed) {
-            syncControls();
-            props.onLayoutChange?.();
-          }
-        }
-      },
-    });
-
-    const refreshManifestBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-ghost-sm host-i18n-icon-btn',
-        title: t('settings.hostI18n.refreshManifestTip'),
-        'aria-label': t('settings.hostI18n.refreshManifestTip'),
-        onClick: async () => {
-          if (isBusy || destroyed) return;
-          isBusy = true;
-          syncControls();
-          showFeedback(t('settings.hostI18n.refreshingManifestMsg'), { autoClearMs: 0 });
-          try {
-            const res = await refreshHostI18nManifest();
-            if (destroyed) return;
-            applyStatusPayload(res);
-            if (res?.ok === false) {
-              showFeedback(res.error || t('settings.hostI18n.manifestFailedMsg'), {
-                isError: true,
-                autoClearMs: 4500,
-              });
-            } else {
-              showFeedback(
-                t('settings.hostI18n.manifestSyncedMsg', { count: getPackList().length }),
-                { autoClearMs: 2600 }
-              );
-            }
-          } catch (err) {
-            if (!destroyed) {
-              showFeedback(err?.message || t('settings.hostI18n.manifestFailedMsg'), {
-                isError: true,
-                autoClearMs: 4500,
-              });
-            }
-          } finally {
-            isBusy = false;
-            if (!destroyed) {
-              syncControls();
-              props.onLayoutChange?.();
-            }
-          }
-        },
-      },
-      [createSvgIcon('refresh', { size: 12 })]
-    );
-
-    const langHintEl = h('span', {
-      className: 'settings-hint-text',
-      text: t('settings.hostI18n.langHint'),
-    });
-
-    // --- Conditional Depth Row (visible only when locale !== 'off') ---
-    const depthLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.hostI18n.depthLabel'),
-    });
-    const depthSwitch = SegmentedControl({
-      ariaLabel: t('settings.hostI18n.depthLabel'),
-      modelValue: draftDepth,
-      options: getHostI18nDepthOptions(),
-      onUpdateModelValue: async (val) => {
-        if (isBusy || destroyed) return;
-        const nextDepth = normalizeHostI18nDepth(val);
-        if (nextDepth === draftDepth) return;
-        isBusy = true;
-        draftDepth = nextDepth;
-        syncControls();
-        showFeedback(t('settings.saving'), { autoClearMs: 0 });
-        try {
-          const res = await updateHostI18nDepth(nextDepth);
-          if (destroyed) return;
-          applyStatusPayload(res);
-          showFeedback(t('settings.hostI18n.depthSwitchedMsg'), { autoClearMs: 2000 });
-        } catch (err) {
-          if (!destroyed) {
-            if (status) applyStatusPayload(status);
-            showFeedback(err?.message || t('settings.saveFailed'), {
-              isError: true,
-              autoClearMs: 3500,
-            });
-          }
-        } finally {
-          isBusy = false;
-          if (!destroyed) syncControls();
-        }
-      },
-    });
-    const depthHintEl = h('span', {
-      className: 'settings-hint-text',
-      text: t('settings.hostI18n.depthLightHint'),
-    });
-    const depthRowEl = h('div', { className: 'form-row', hidden: true }, [
-      depthLabelEl,
-      depthSwitch.el,
-      depthHintEl,
-    ]);
-
-    // --- Pack Meta & Actions Bar (visible only when locale !== 'off') ---
-    const packMetaTextEl = h('span', { className: 'host-i18n-pack-meta text-muted', text: '' });
-    const updatePackBtnText = h('span', { text: t('settings.hostI18n.redownloadBtn') });
-    const updatePackBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary',
-        onClick: async () => {
-          if (isBusy || destroyed || draftLocale === HOST_I18N_OFF_LOCALE) return;
-          isBusy = true;
-          syncControls();
-          showFeedback(t('settings.hostI18n.downloadingMsg', { locale: draftLocale }), {
-            autoClearMs: 0,
-          });
-          try {
-            const res = await installOrUpdateHostI18nPack(draftLocale);
-            if (destroyed) return;
-            applyStatusPayload(res);
-            if (res?.ok === false) {
-              showFeedback(res.error || t('settings.hostI18n.actionFailed'), {
-                isError: true,
-                autoClearMs: 5000,
-              });
-            } else {
-              showFeedback(t('settings.hostI18n.packUpdatedMsg'), { autoClearMs: 3000 });
-            }
-          } catch (err) {
-            if (!destroyed) {
-              showFeedback(err?.message || t('settings.hostI18n.actionFailed'), {
-                isError: true,
-                autoClearMs: 5000,
-              });
-            }
-          } finally {
-            isBusy = false;
-            if (!destroyed) syncControls();
-          }
-        },
-      },
-      [createSvgIcon('download', { size: 12 }), updatePackBtnText]
-    );
-
-    const removePackBtnText = h('span', { text: t('settings.hostI18n.removeCacheBtn') });
-    const removePackBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-ghost-sm',
-        onClick: async () => {
-          if (isBusy || destroyed || draftLocale === HOST_I18N_OFF_LOCALE) return;
-          isBusy = true;
-          syncControls();
-          showFeedback(t('settings.saving'), { autoClearMs: 0 });
-          try {
-            const res = await removeHostI18nPack(draftLocale);
-            if (destroyed) return;
-            applyStatusPayload(res);
-            showFeedback(t('settings.hostI18n.cacheRemovedMsg'), { autoClearMs: 2800 });
-          } catch (err) {
-            if (!destroyed) {
-              showFeedback(err?.message || t('settings.hostI18n.actionFailed'), {
-                isError: true,
-                autoClearMs: 4500,
-              });
-            }
-          } finally {
-            isBusy = false;
-            if (!destroyed) {
-              syncControls();
-              props.onLayoutChange?.();
-            }
-          }
-        },
-      },
-      [removePackBtnText]
-    );
-
-    const packBarEl = h('div', { className: 'host-i18n-pack-bar', hidden: true }, [
-      packMetaTextEl,
-      h('div', { className: 'host-i18n-pack-actions' }, [updatePackBtn, removePackBtn]),
-    ]);
-
-    // --- CDP Bridge Diagnostic Notice (shown only when active locale cannot reach CDP) ---
-    const bridgeNotice = BridgeStatusNotice({ contextMode: true });
-
-    // --- Collapsed Developer Drawer: Untranslated UI String Collector ---
-    const devChevron = createSvgIcon('chevron-right', {
-      size: 11,
-      className: 'host-i18n-dev-chevron',
-    });
-    const devToggleText = h('span', { text: t('settings.hostI18n.devToolsTitle') });
-    const devToggleBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'host-i18n-dev-toggle',
-        'aria-expanded': 'false',
-        onClick: () => {
-          devExpanded = !devExpanded;
-          patchAttr(devToggleBtn, 'aria-expanded', devExpanded ? 'true' : 'false');
-          patchClasses(devDrawerEl, { 'is-expanded': devExpanded });
-          patchAttr(devBodyEl, 'hidden', !devExpanded);
-          props.onLayoutChange?.();
-        },
-      },
-      [devChevron, devToggleText]
-    );
-
-    const devHintEl = h('span', {
-      className: 'settings-hint-text',
-      text: t('settings.hostI18n.devToolsHint'),
-    });
-    const collectBtnText = h('span', { text: t('settings.hostI18n.collectBtn') });
-    const collectResultEl = h('span', { className: 'settings-hint-text', text: '' });
-
-    const copyCollectedBtnText = h('span', { text: t('settings.hostI18n.copyJsonBtn') });
-    const copyCollectedBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-ghost-sm',
-        hidden: true,
-        onClick: async () => {
-          if (!lastCollected?.template) return;
-          await copyTextWithFeedback(JSON.stringify(lastCollected.template, null, 2), {
-            onFeedback: (msg) => showFeedback(msg, { autoClearMs: 2400 }),
-          });
-        },
-      },
-      [createSvgIcon('copy', { size: 11 }), copyCollectedBtnText]
-    );
-
-    const exportCollectedBtnText = h('span', { text: t('settings.hostI18n.exportJsonBtn') });
-    const exportCollectedBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-ghost-sm',
-        hidden: true,
-        onClick: async () => {
-          if (!lastCollected?.template) return;
-          const fileLocale = draftLocale === HOST_I18N_OFF_LOCALE ? 'en-source' : draftLocale;
-          await exportTextFileWithFeedback({
-            filename: `host-i18n-missing-${fileLocale}.json`,
-            content: JSON.stringify(lastCollected.template, null, 2) + '\n',
-            mimeType: 'application/json',
-            onFeedback: (msg) => showFeedback(msg, { autoClearMs: 3200 }),
-          });
-        },
-      },
-      [createSvgIcon('download', { size: 11 }), exportCollectedBtnText]
-    );
-
-    const collectBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary',
-        onClick: async () => {
-          if (isCollecting || destroyed) return;
-          isCollecting = true;
-          patchAttr(collectBtn, 'disabled', true);
-          patchText(collectBtnText, t('settings.hostI18n.collectingBtn'));
-          try {
-            const res = await collectHostI18nUntranslated();
-            if (destroyed) return;
-            if (res?.ok) {
-              lastCollected = res;
-              patchText(
-                collectResultEl,
-                res.count > 0
-                  ? t('settings.hostI18n.collectedResult', {
-                      count: res.count,
-                      targets: res.targets || 1,
-                    })
-                  : t('settings.hostI18n.collectedEmpty')
-              );
-              patchAttr(copyCollectedBtn, 'hidden', !(res.count > 0));
-              patchAttr(exportCollectedBtn, 'hidden', !(res.count > 0));
-            } else {
-              patchText(collectResultEl, res?.error || t('settings.hostI18n.collectFailed'));
-            }
-          } catch (err) {
-            if (!destroyed) {
-              patchText(collectResultEl, err?.message || t('settings.hostI18n.collectFailed'));
-            }
-          } finally {
-            isCollecting = false;
-            if (!destroyed) {
-              patchAttr(collectBtn, 'disabled', false);
-              patchText(collectBtnText, t('settings.hostI18n.collectBtn'));
-              props.onLayoutChange?.();
-            }
-          }
-        },
-      },
-      [createSvgIcon('search', { size: 12 }), collectBtnText]
-    );
-
-    const devBodyEl = h('div', { className: 'host-i18n-dev-body', hidden: true }, [
-      devHintEl,
-      h('div', { className: 'host-i18n-dev-actions' }, [
-        collectBtn,
-        copyCollectedBtn,
-        exportCollectedBtn,
-      ]),
-      collectResultEl,
-    ]);
-    const devDrawerEl = h('div', { className: 'host-i18n-dev-drawer' }, [
-      devToggleBtn,
-      devBodyEl,
-    ]);
-
-    const rootEl = h('section', { className: 'panel host-i18n-panel' }, [
-      h('div', { className: 'panel-header' }, [
-        h('span', { className: 'panel-title' }, [
-          createSvgIcon('globe', { size: 13 }),
-          titleEl,
-        ]),
-        statusMsgEl,
-      ]),
-      h('div', { className: 'form-row' }, [
-        langLabelEl,
-        h('div', { className: 'host-i18n-select-row' }, [langSelect.el, refreshManifestBtn]),
-        langHintEl,
-      ]),
-      depthRowEl,
-      packBarEl,
-      bridgeNotice.el,
-      devDrawerEl,
-    ]);
-
-    function applyStatusPayload(payload) {
-      if (!payload || typeof payload !== 'object') return;
-      status = payload;
-      draftLocale = normalizeHostI18nLocale(payload.locale);
-      draftDepth = normalizeHostI18nDepth(payload.depth);
-      if (payload.bridgeStatus) {
-        latestWindowBridge = payload.bridgeStatus;
-      }
-      syncControls();
-    }
-
-    function syncControls() {
-      const enabled = draftLocale !== HOST_I18N_OFF_LOCALE;
-      const activePack = enabled ? findPackByLocale(draftLocale) : null;
-
-      langSelect.setProps({
-        modelValue: draftLocale,
-        options: buildLocaleOptions(),
-        disabled: isBusy,
-      });
-      patchAttr(refreshManifestBtn, 'disabled', isBusy);
-
-      patchAttr(depthRowEl, 'hidden', !enabled);
-      depthSwitch.setProps({
-        modelValue: draftDepth,
-        options: getHostI18nDepthOptions(),
-      });
-      patchText(
-        depthHintEl,
-        draftDepth === 'deep'
-          ? t('settings.hostI18n.depthDeepHint')
-          : t('settings.hostI18n.depthLightHint')
-      );
-
-      patchAttr(packBarEl, 'hidden', !enabled);
-      if (enabled) {
-        const ver = activePack?.installedVersion || activePack?.remoteVersion || '1.0.0';
-        const stats = activePack?.stats;
-        const entryCount = stats
-          ? Number(stats.baseExact || 0) +
-            Number(draftDepth === 'deep' ? stats.deepExact || 0 : stats.lightExact || 0) +
-            Number(stats.basePatterns || 0) +
-            Number(draftDepth === 'deep' ? stats.deepPatterns || 0 : stats.lightPatterns || 0)
-          : 0;
-        const sizeStr = formatHostI18nBytes(
-          activePack?.installedBytes || activePack?.remoteBytes || 0
-        );
-        const appliedCount = Number(latestWindowBridge?.hostI18nAppliedCount || 0);
-        const metaParts = [`v${ver}`];
-        if (entryCount > 0) {
-          metaParts.push(t('settings.hostI18n.entriesCount', { count: entryCount }));
-        }
-        if (sizeStr) metaParts.push(sizeStr);
-        if (appliedCount > 0) {
-          metaParts.push(t('settings.hostI18n.appliedWindows', { count: appliedCount }));
-        }
-        patchText(packMetaTextEl, metaParts.join(' · '));
-
-        const hasUpdate = Boolean(activePack?.updateAvailable);
-        patchText(
-          updatePackBtnText,
-          hasUpdate
-            ? t('settings.hostI18n.updatePackBtn', { ver: activePack.remoteVersion })
-            : t('settings.hostI18n.redownloadBtn')
-        );
-        patchClasses(updatePackBtn, {
-          'btn-primary': hasUpdate,
-          'btn-secondary': !hasUpdate,
-        });
-        patchAttr(updatePackBtn, 'disabled', isBusy);
-        patchAttr(removePackBtn, 'disabled', isBusy || !activePack?.installed);
-      }
-
-      bridgeNotice.refs.update({
-        visible: enabled,
-        windowBridge: latestWindowBridge,
-        hostPlatform: latestHostPlatform,
-        contextMode: true,
-      });
-    }
-
-    async function load(force = false) {
-      if (destroyed) return;
-      if (hasLoadedOnce && !force) return;
-      hasLoadedOnce = true;
-      try {
-        const res = await fetchHostI18nStatus();
-        if (destroyed) return;
-        applyStatusPayload(res);
-        props.onLayoutChange?.();
-      } catch {
-        // 静默兜底，保留手动刷新入口
-      }
-    }
-
-    function renderBridgeStatus(windowBridge, hostPlatform) {
-      if (windowBridge) latestWindowBridge = windowBridge;
-      if (hostPlatform) latestHostPlatform = hostPlatform;
-      const sig = [
-        Number(latestWindowBridge?.hostI18nAppliedCount || 0),
-        Boolean(latestWindowBridge?.connected),
-        Boolean(latestWindowBridge?.available),
-        String(latestWindowBridge?.reason || ''),
-        String(latestWindowBridge?.ideStatus?.reason || ''),
-        String(latestHostPlatform || ''),
-      ].join('|');
-      if (sig === lastBridgeRenderSig) return;
-      lastBridgeRenderSig = sig;
-      syncControls();
-    }
-
-    function refreshLabels() {
-      patchText(titleEl, t('settings.hostI18n.title'));
-      patchText(langLabelEl, t('settings.hostI18n.langLabel'));
-      patchText(langHintEl, t('settings.hostI18n.langHint'));
-      patchText(depthLabelEl, t('settings.hostI18n.depthLabel'));
-      patchText(removePackBtnText, t('settings.hostI18n.removeCacheBtn'));
-      patchText(devToggleText, t('settings.hostI18n.devToolsTitle'));
-      patchText(devHintEl, t('settings.hostI18n.devToolsHint'));
-      if (!isCollecting) patchText(collectBtnText, t('settings.hostI18n.collectBtn'));
-      patchText(copyCollectedBtnText, t('settings.hostI18n.copyJsonBtn'));
-      patchText(exportCollectedBtnText, t('settings.hostI18n.exportJsonBtn'));
-      patchAttr(refreshManifestBtn, 'title', t('settings.hostI18n.refreshManifestTip'));
-      patchAttr(refreshManifestBtn, 'aria-label', t('settings.hostI18n.refreshManifestTip'));
-      bridgeNotice.refs.refreshLabels();
-      syncControls();
-    }
-
-    onCleanup(() => {
-      destroyed = true;
-      abortSidecarApiKey('host-i18n-get');
-      if (feedbackTimer) {
-        clearTimeout(feedbackTimer);
-        feedbackTimer = null;
-      }
-      langSelect.destroy();
-      depthSwitch.destroy();
-      bridgeNotice.destroy();
-    });
-
-    return {
-      el: rootEl,
-      refs: {
-        langSelect,
-        depthSwitch,
-        load,
-        renderBridgeStatus,
-        refreshLabels,
-      },
-    };
-  },
-});
-return { HostI18nCard };
-})();
-
 // --- src/views/settings/SettingsGeneralTab.js ---
 const { SettingsGeneralTab } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Preferences Tab 1: `SettingsGeneralTab.js` ("常规").
  * Manages UI Language (`zh-CN` / `en-US` / `auto`), Theme Accent (`host` + 6 swatches),
- * Panel Font Scale (`sm` / `md` / `lg` / `xl`), Pricing Sync, and Plugin Updates.
+ * Panel Font Scale (`sm` / `md` / `lg` / `xl`), and read-only local catalog/version info.
  */
 
 
@@ -31885,47 +28691,18 @@ function getFontScaleOptions() {
   ];
 }
 
-function getUpdateModeOptions() {
-  return [
-    { value: 'manual', label: t('settings.gen.updateManual') },
-    { value: 'auto', label: t('settings.gen.updateAuto') },
-    { value: 'off', label: t('settings.gen.updateOff') },
-  ];
-}
-
-function formatCloudSyncTimeText(tsMs, updatedAt) {
-  if (Number(tsMs) > 0) {
-    const d = new Date(Number(tsMs));
-    const pad = (n) => String(n).padStart(2, '0');
-    const timeStr = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    return t('settings.gen.syncAt', { time: timeStr });
-  }
-  if (updatedAt) {
-    return t('settings.gen.pubAt', { date: String(updatedAt).slice(0, 10) });
-  }
-  return t('settings.gen.defaultPricing');
-}
-
 const SettingsGeneralTab = defineComponent({
   name: 'SettingsGeneralTab',
   setup({ props, onCleanup }) {
     let draftLanguage = 'auto';
     let draftThemeAccent = 'host';
     let draftFontScale = 'md';
-    let draftModernUi = true;
-    let draftPluginUpdateMode = 'manual';
     let latestSettings = null;
     let latestCloudStatus = null;
     let appearanceTimer = null;
     let appearanceSaveSeq = 0;
-    let cloudTimer = null;
 
     const appearanceStatusText = h('span', {
-      className: 'text-muted',
-      style: 'font-size: var(--fs-md);',
-      text: '',
-    });
-    const cloudStatusMsg = h('span', {
       className: 'text-muted',
       style: 'font-size: var(--fs-md);',
       text: '',
@@ -31945,21 +28722,6 @@ const SettingsGeneralTab = defineComponent({
       }
     }
 
-    function showCloudFeedback(text, autoClearMs = 3500) {
-      if (cloudTimer) {
-        clearTimeout(cloudTimer);
-        cloudTimer = null;
-      }
-      patchText(cloudStatusMsg, text);
-      if (text && autoClearMs > 0) {
-        cloudTimer = setTimeout(() => {
-          cloudTimer = null;
-          patchText(cloudStatusMsg, '');
-        }, autoClearMs);
-      }
-    }
-
-    // --- Card 1: 界面与外观 ---
     const appearanceTitleEl = h('span', { text: t('settings.gen.appearanceTitle') });
     const langLabelEl = h('span', { className: 'form-label', text: t('settings.gen.language') });
     const accentLabelEl = h('span', {
@@ -31970,14 +28732,6 @@ const SettingsGeneralTab = defineComponent({
     const fontHintEl = h('span', {
       className: 'settings-hint-text',
       text: t('settings.gen.fontHint'),
-    });
-    const modernUiLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.gen.modernUi'),
-    });
-    const modernUiHintEl = h('span', {
-      className: 'settings-hint-text',
-      text: t('settings.gen.modernUiHint'),
     });
 
     const languageSwitch = SegmentedControl({
@@ -32052,44 +28806,6 @@ const SettingsGeneralTab = defineComponent({
       },
     });
 
-    const modernUiSwitch = ToggleSwitch({
-      ariaLabelKey: 'settings.gen.modernUi',
-      preset: 'modernUi',
-      modelValue: 'on',
-      onUpdateModelValue: async (val) => {
-        const nextModernUi = val !== 'off';
-        draftModernUi = nextModernUi;
-        modernUiSwitch.setValue(nextModernUi ? 'on' : 'off');
-        if (!isWindowOverlayMode() && typeof document !== 'undefined' && document.documentElement) {
-          applyAppearanceToRoot(
-            document.documentElement,
-            {
-              ...(latestSettings || {}),
-              themeAccent: draftThemeAccent,
-              fontScale: draftFontScale,
-              modernUi: nextModernUi,
-              experimentalModernUi: nextModernUi,
-            },
-            { includeFontScale: true }
-          );
-        }
-        const saveToken = ++appearanceSaveSeq;
-        showAppearanceFeedback(t('settings.saving'), 0);
-        try {
-          await saveSettingsPatch({ modernUi: nextModernUi });
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saved'), 1500);
-          }
-          props.onLayoutChange?.();
-        } catch {
-          if (latestSettings) renderSettings(latestSettings);
-          if (saveToken === appearanceSaveSeq) {
-            showAppearanceFeedback(t('settings.saveFailed'), 2500);
-          }
-        }
-      },
-    });
-
     const appearancePanel = h('section', { className: 'panel' }, [
       h('div', { className: 'panel-header' }, [
         h('span', { className: 'panel-title' }, [
@@ -32101,15 +28817,9 @@ const SettingsGeneralTab = defineComponent({
       h('div', { className: 'form-row' }, [langLabelEl, languageSwitch.el]),
       h('div', { className: 'form-row' }, [accentLabelEl, themeColorPicker.el]),
       h('div', { className: 'form-row' }, [fontLabelEl, fontScaleSwitch.el, fontHintEl]),
-      h('div', { className: 'form-row' }, [modernUiLabelEl, modernUiSwitch.el, modernUiHintEl]),
     ]);
 
-    // --- Card 2: 版本更新 ---
-    const updateTitleEl = h('span', { text: t('settings.gen.updateTitle') });
-    const updateModeLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.gen.updateMode'),
-    });
+    const infoTitleEl = h('span', { text: t('settings.gen.updateTitle') });
     const pricingCellLabelEl = h('span', {
       className: 'cell-label',
       text: t('settings.gen.pricingLabel'),
@@ -32118,129 +28828,18 @@ const SettingsGeneralTab = defineComponent({
       className: 'cell-label',
       text: t('settings.gen.versionLabel'),
     });
-
-    const autoUpdateSelect = CustomSelect({
-      modelValue: 'manual',
-      icon: 'refresh',
-      options: getUpdateModeOptions(),
-      onUpdateModelValue: async (val) => {
-        const nextMode = normalizeClientUpdateMode(val);
-        draftPluginUpdateMode = nextMode;
-        autoUpdateSelect.setValue(nextMode);
-        if (latestCloudStatus) {
-          renderCloudStatus(latestCloudStatus);
-        }
-        showCloudFeedback(t('settings.saving'), 0);
-        try {
-          await saveSettingsPatch({
-            pluginUpdateMode: nextMode,
-            autoUpdatePlugin: nextMode === 'auto',
-          });
-          showCloudFeedback(t('settings.saved'), 1800);
-        } catch {
-          if (latestSettings) renderSettings(latestSettings);
-          if (latestCloudStatus) renderCloudStatus(latestCloudStatus);
-          showCloudFeedback(t('settings.saveFailed'), 2500);
-        }
-      },
-    });
-
     const pricingCountVal = h('strong', { className: 'cell-value', text: '—' });
-    const pricingSyncSub = h('span', { className: 'cell-sub', text: t('quota.loading') });
-    const versionVal = h('strong', { className: 'cell-value', text: 'v1.4.4' });
-    const versionSub = h('span', { className: 'cell-sub', text: t('settings.gen.checkingBtn') });
+    const pricingSyncSub = h('span', { className: 'cell-sub', text: t('settings.gen.srcLocal') });
+    const versionVal = h('strong', { className: 'cell-value', text: 'v0.2.0' });
+    const versionSub = h('span', { className: 'cell-sub', text: 'AGY Pulse · Local-only (GPL-3.0)' });
 
-    const syncPricingBtnText = h('span', { text: t('settings.gen.syncBtn') });
-    const syncPricingBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary',
-        onClick: async () => {
-          patchAttr(syncPricingBtn, 'disabled', true);
-          patchText(syncPricingBtnText, t('settings.gen.syncingBtn'));
-          showCloudFeedback(t('settings.gen.syncingMsg'), 0);
-          try {
-            const res = await triggerCloudSync();
-            const cs = res?.cloudStatus;
-            if (res?.ok && cs) {
-              showCloudFeedback(t('settings.gen.syncedMsg', { count: cs.modelCount }), 3500);
-            } else {
-              showCloudFeedback(cs?.lastSyncError || t('settings.gen.syncFallbackMsg'), 4500);
-            }
-          } catch (err) {
-            showCloudFeedback(err?.message || t('settings.gen.syncFallbackMsg'), 4500);
-          } finally {
-            patchAttr(syncPricingBtn, 'disabled', false);
-            patchText(syncPricingBtnText, t('settings.gen.syncBtn'));
-          }
-        },
-      },
-      [createSvgIcon('refresh', { size: 12 }), syncPricingBtnText]
-    );
-
-    const updatePluginBtnText = h('span', { text: t('settings.gen.checkUpdateBtn') });
-    const updatePluginBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary',
-        onClick: async () => {
-          patchAttr(updatePluginBtn, 'disabled', true);
-          try {
-            if (!latestCloudStatus?.updateAvailable) {
-              patchText(updatePluginBtnText, t('settings.gen.checkingBtn'));
-              showCloudFeedback(t('settings.gen.checkingMsg'), 0);
-              const syncRes = await triggerCloudSync();
-              const cs = syncRes?.cloudStatus || latestCloudStatus;
-              if (cs) {
-                latestCloudStatus = cs;
-                renderCloudStatus(cs);
-              }
-              if (!syncRes?.ok && cs?.lastSyncError) {
-                showCloudFeedback(
-                  t('settings.gen.checkFailedMsg', { err: cs.lastSyncError }),
-                  5000
-                );
-                return;
-              }
-              if (!cs?.updateAvailable) {
-                const curVer = cs?.currentPluginVersion || '1.4.4';
-                showCloudFeedback(t('settings.gen.upToDateMsg', { ver: curVer }), 4500);
-                return;
-              }
-            }
-            patchText(updatePluginBtnText, t('capsule.updating'));
-            showCloudFeedback(t('settings.gen.downloadingMsg'), 0);
-            const res = await triggerPluginUpdate();
-            if (res?.cloudStatus) {
-              latestCloudStatus = res.cloudStatus;
-            }
-            if (res?.ok) {
-              showCloudFeedback(res.message || t('settings.gen.updatedRestartMsg'), 5000);
-            } else {
-              showCloudFeedback(res?.message || t('settings.gen.updateSkippedMsg'), 5500);
-            }
-          } catch (err) {
-            showCloudFeedback(err?.message || t('settings.gen.updateFailedMsg'), 5000);
-          } finally {
-            patchAttr(updatePluginBtn, 'disabled', false);
-            renderCloudStatus(latestCloudStatus);
-          }
-        },
-      },
-      [createSvgIcon('arrow-down', { size: 12 }), updatePluginBtnText]
-    );
-
-    const cloudPanel = h('section', { className: 'panel' }, [
+    const infoPanel = h('section', { className: 'panel' }, [
       h('div', { className: 'panel-header' }, [
         h('span', { className: 'panel-title' }, [
           createSvgIcon('bolt', { size: 13 }),
-          updateTitleEl,
+          infoTitleEl,
         ]),
-        cloudStatusMsg,
       ]),
-      h('div', { className: 'form-row' }, [updateModeLabelEl, autoUpdateSelect.el]),
       h('div', { className: 'dual-grid' }, [
         h('div', { className: 'matrix-cell' }, [
           pricingCellLabelEl,
@@ -32249,33 +28848,19 @@ const SettingsGeneralTab = defineComponent({
         ]),
         h('div', { className: 'matrix-cell' }, [versionCellLabelEl, versionVal, versionSub]),
       ]),
-      h('div', { className: 'cloud-actions-row' }, [syncPricingBtn, updatePluginBtn]),
     ]);
-
-    const hostI18nCard = HostI18nCard({
-      onLayoutChange: () => props.onLayoutChange?.(),
-    });
 
     const rootEl = h('div', { className: 'settings-tab-stack' }, [
       appearancePanel,
-      hostI18nCard.el,
-      cloudPanel,
+      infoPanel,
     ]);
 
-    function renderSettings(settings, windowBridge = null, hostPlatform = 'win32') {
-      if (windowBridge || hostPlatform) {
-        hostI18nCard.refs.renderBridgeStatus(windowBridge, hostPlatform);
-      }
+    function renderSettings(settings) {
       if (!settings) return;
       latestSettings = settings;
       draftLanguage = normalizeI18nLanguage(settings.language);
       draftThemeAccent = normalizeClientThemeAccent(settings.themeAccent);
       draftFontScale = normalizeClientFontScale(settings.fontScale);
-      draftModernUi = resolveSettingsModernUi(settings);
-      draftPluginUpdateMode = normalizeClientUpdateMode(
-        settings.pluginUpdateMode,
-        settings.autoUpdatePlugin
-      );
 
       languageSwitch.setProps({
         modelValue: draftLanguage,
@@ -32286,62 +28871,19 @@ const SettingsGeneralTab = defineComponent({
         modelValue: draftFontScale,
         options: getFontScaleOptions(),
       });
-      modernUiSwitch.setProps({
-        modelValue: draftModernUi ? 'on' : 'off',
-      });
-      autoUpdateSelect.setProps({
-        modelValue: draftPluginUpdateMode,
-        options: getUpdateModeOptions(),
-      });
     }
 
     function renderCloudStatus(cs) {
       if (!cs) return;
       latestCloudStatus = cs;
-      const srcLabel =
-        cs.source === 'remote'
-          ? t('settings.gen.srcRemote')
-          : cs.source === 'local'
-            ? t('settings.gen.srcLocal')
-            : t('settings.gen.srcDefault');
       patchText(pricingCountVal, t('settings.gen.modelCount', { count: cs.modelCount || 0 }));
+      const dateStr = cs.catalogUpdatedAt ? String(cs.catalogUpdatedAt).slice(0, 10) : '';
       patchText(
         pricingSyncSub,
-        `${srcLabel} · ${formatCloudSyncTimeText(cs.lastSyncedAtMs, cs.catalogUpdatedAt)}`
+        dateStr ? `${t('settings.gen.srcLocal')} · ${dateStr}` : t('settings.gen.srcLocal')
       );
-
-      const curVer = cs.currentPluginVersion || '1.4.4';
-      const latVer = cs.latestPluginVersion || curVer;
-      const modeTag = cs.installMode === 'git' ? 'Git' : 'ZIP';
+      const curVer = cs.currentPluginVersion || '0.2.0';
       patchText(versionVal, `v${curVer}`);
-      if (cs.updateAvailable && draftPluginUpdateMode !== 'off') {
-        patchText(versionSub, t('settings.gen.canUpgradeSub', { ver: latVer, mode: modeTag }));
-        patchClasses(versionSub, { 'accent-ok': true });
-        patchText(updatePluginBtnText, t('settings.gen.upgradeToBtn', { ver: latVer }));
-        patchClasses(updatePluginBtn, { 'btn-primary': true, 'btn-secondary': false });
-      } else if (draftPluginUpdateMode === 'off') {
-        patchText(versionSub, t('settings.gen.updateOffSub', { mode: modeTag }));
-        patchClasses(versionSub, { 'accent-ok': false });
-        patchText(
-          updatePluginBtnText,
-          cs.updateAvailable
-            ? t('settings.gen.manualUpgradeBtn', { ver: latVer })
-            : t('settings.gen.checkUpdateBtn')
-        );
-        patchClasses(updatePluginBtn, { 'btn-primary': false, 'btn-secondary': true });
-      } else {
-        patchText(versionSub, t('settings.gen.latestSub', { mode: modeTag }));
-        patchClasses(versionSub, { 'accent-ok': false });
-        patchText(updatePluginBtnText, t('settings.gen.checkUpdateBtn'));
-        patchClasses(updatePluginBtn, { 'btn-primary': false, 'btn-secondary': true });
-      }
-
-      if (
-        !cloudTimer &&
-        (cs.lastUpdateError || (cs.lastUpdateResult?.ok === false && cs.lastUpdateResult?.message))
-      ) {
-        showCloudFeedback(cs.lastUpdateError || cs.lastUpdateResult.message, 5500);
-      }
     }
 
     function refreshLabels() {
@@ -32350,15 +28892,9 @@ const SettingsGeneralTab = defineComponent({
       patchText(accentLabelEl, t('settings.gen.themeAccent'));
       patchText(fontLabelEl, t('settings.gen.fontScale'));
       patchText(fontHintEl, t('settings.gen.fontHint'));
-      patchText(modernUiLabelEl, t('settings.gen.modernUi'));
-      patchText(modernUiHintEl, t('settings.gen.modernUiHint'));
-      patchText(updateTitleEl, t('settings.gen.updateTitle'));
-      patchText(updateModeLabelEl, t('settings.gen.updateMode'));
+      patchText(infoTitleEl, t('settings.gen.updateTitle'));
       patchText(pricingCellLabelEl, t('settings.gen.pricingLabel'));
       patchText(versionCellLabelEl, t('settings.gen.versionLabel'));
-      if (!syncPricingBtn.hasAttribute('disabled')) {
-        patchText(syncPricingBtnText, t('settings.gen.syncBtn'));
-      }
       languageSwitch.setProps({
         modelValue: draftLanguage,
         options: getLanguageOptions(),
@@ -32368,30 +28904,16 @@ const SettingsGeneralTab = defineComponent({
         modelValue: draftFontScale,
         options: getFontScaleOptions(),
       });
-      modernUiSwitch.setProps({
-        modelValue: draftModernUi ? 'on' : 'off',
-      });
-      autoUpdateSelect.setProps({
-        modelValue: draftPluginUpdateMode,
-        options: getUpdateModeOptions(),
-      });
       if (latestCloudStatus) {
         renderCloudStatus(latestCloudStatus);
-      } else {
-        patchText(pricingSyncSub, t('quota.loading'));
       }
-      hostI18nCard.refs.refreshLabels();
     }
 
     onCleanup(() => {
       if (appearanceTimer) clearTimeout(appearanceTimer);
-      if (cloudTimer) clearTimeout(cloudTimer);
       languageSwitch.destroy();
       themeColorPicker.destroy();
       fontScaleSwitch.destroy();
-      modernUiSwitch.destroy();
-      autoUpdateSelect.destroy();
-      hostI18nCard.destroy();
     });
 
     return {
@@ -32400,12 +28922,6 @@ const SettingsGeneralTab = defineComponent({
         languageSwitch,
         themeColorPicker,
         fontScaleSwitch,
-        modernUiSwitch,
-        autoUpdateSelect,
-        syncPricingBtn,
-        updatePluginBtn,
-        hostI18nCard,
-        loadHostI18n: (force = false) => hostI18nCard.refs.load(force),
         renderSettings,
         renderCloudStatus,
         refreshLabels,
@@ -32418,40 +28934,22 @@ return { SettingsGeneralTab };
 
 // --- src/views/settings/SettingsStructureTab.js ---
 const { SettingsStructureTab } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Preferences Tab 2: `SettingsStructureTab.js` ("结构").
- * Organizes the 4 structure settings panes under a dedicated 3rd-level menu bar,
- * renders live previews powered by the decoupled real UI components (`CapsuleBarWidget`,
- * `createDynamicWidgetHost` in `hover` / `overview` modes, and `StepTableWidget`)
- * with simulated telemetry, and supports smooth mouse drag-and-drop reordering.
+ * Organizes Overview layout and Step Table column customization with live previews
+ * and drag-and-drop reordering. Overlay/CDP mount & hover controls are removed.
  */
 
 
 const STRUCTURE_THIRD_TABS = Object.freeze([
-  { key: 'mount', icon: 'dock', labelKey: 'settings.str.tabMount' },
-  { key: 'hover', icon: 'layers', labelKey: 'settings.str.tabHover' },
   { key: 'overview', icon: 'pulse', labelKey: 'settings.str.tabOverview' },
   { key: 'steps', icon: 'table', labelKey: 'settings.str.tabSteps' },
 ]);
 
 function normalizeStructureTabKey(raw) {
   const k = String(raw || '').trim();
-  return k === 'hover' || k === 'overview' || k === 'steps' ? k : 'mount';
-}
-
-function getMountModeOptions() {
-  return [
-    { value: 'dual', label: t('settings.str.mountDual') },
-    { value: 'composer', label: t('settings.str.mountComposer') },
-    { value: 'sidebar', label: t('settings.str.mountSidebar') },
-  ];
-}
-
-function getPopoverWidthModeOptions() {
-  return [
-    { value: 'auto', label: t('settings.str.popoverWidthAuto') },
-    { value: 'custom', label: t('settings.str.popoverWidthCustom') },
-  ];
+  return k === 'steps' ? 'steps' : 'overview';
 }
 
 function getContextAgentModeOptions() {
@@ -32469,138 +28967,11 @@ function isSameList(a, b) {
   return true;
 }
 
-function formatCliPreviewSlot(slotKey, slotCtx, isEn) {
-  const safeCtx = slotCtx || {};
-  const quotas = safeCtx.quotas || {};
-  const quotaPct = (key, fallback) => {
-    const summary = resolveSpecificQuotaSlotSummary(quotas, key);
-    return summary && Number.isFinite(summary.roundedPct) ? summary.roundedPct : fallback;
-  };
-  switch (slotKey) {
-    case 'tps': {
-      const val = Number.isFinite(Number(safeCtx.tps)) ? Number(safeCtx.tps).toFixed(1) : '68.4';
-      return { prefix: '', text: `${val} t/s`, tone: 'good', pillPct: null };
-    }
-    case 'avg_tps': {
-      const val = Number.isFinite(Number(safeCtx.avgTps)) ? Number(safeCtx.avgTps).toFixed(1) : '59.6';
-      return {
-        prefix: '',
-        text: isEn ? `avg ${val}` : `均 ${val}`,
-        tone: 'info',
-        pillPct: null,
-      };
-    }
-    case 'ttft': {
-      const val = Number.isFinite(Number(safeCtx.ttft)) ? formatMetric(Number(safeCtx.ttft), 's') : '1.1s';
-      return { prefix: '', text: val, tone: 'good', pillPct: null };
-    }
-    case 'cost': {
-      const num = Number.isFinite(Number(safeCtx.stepCost)) ? Number(safeCtx.stepCost) : 0.042;
-      return { prefix: '', text: `$${num.toFixed(3)}`, tone: 'normal', pillPct: null };
-    }
-    case 'session_cost': {
-      const num = Number.isFinite(Number(safeCtx.sessionCost)) ? Number(safeCtx.sessionCost) : 1.28;
-      return { prefix: '', text: formatUsd(num), tone: 'normal', pillPct: null };
-    }
-    case 'cache_hit': {
-      const pct = Number.isFinite(Number(safeCtx.cacheHitPct))
-        ? Math.round(Number(safeCtx.cacheHitPct))
-        : 95;
-      return {
-        prefix: '',
-        text: isEn ? `cache ${pct}%` : `缓 ${pct}%`,
-        tone: 'good',
-        pillPct: null,
-      };
-    }
-    case 'session_tokens': {
-      const tokStr = Number.isFinite(Number(safeCtx.sessionTokens))
-        ? formatTokens(Number(safeCtx.sessionTokens))
-        : '1.8M';
-      return { prefix: '', text: `${tokStr} tok`, tone: 'muted', pillPct: null };
-    }
-    case 'quota_auto': {
-      const pct = quotaPct('quota_auto', 64);
-      return {
-        prefix: isEn ? '5h ' : '余 ',
-        text: `${pct}%`,
-        tone: 'good',
-        pillPct: pct,
-      };
-    }
-    case 'gemini_5h': {
-      const pct = quotaPct('gemini_5h', 64);
-      return {
-        prefix: 'G5h ',
-        text: `${pct}%`,
-        tone: 'good',
-        pillPct: pct,
-      };
-    }
-    case 'gemini_weekly': {
-      const pct = quotaPct('gemini_weekly', 52);
-      return {
-        prefix: isEn ? 'Gw ' : 'G周 ',
-        text: `${pct}%`,
-        tone: 'good',
-        pillPct: pct,
-      };
-    }
-    case 'argon_weekly': {
-      const pct = quotaPct('argon_weekly', 42);
-      return {
-        prefix: isEn ? 'Aw ' : 'A周 ',
-        text: `${pct}%`,
-        tone: 'good',
-        pillPct: pct,
-      };
-    }
-    case 'claude_5h': {
-      const pct = quotaPct('claude_5h', 32);
-      return {
-        prefix: 'C5h ',
-        text: `${pct}%`,
-        tone: 'good',
-        pillPct: pct,
-      };
-    }
-    case 'claude_weekly': {
-      const pct = quotaPct('claude_weekly', 59);
-      return {
-        prefix: isEn ? 'Cw ' : 'C周 ',
-        text: `${pct}%`,
-        tone: 'good',
-        pillPct: pct,
-      };
-    }
-    case 'context':
-    default: {
-      const pct = Number.isFinite(Number(safeCtx.usedPct))
-        ? Math.round(Number(safeCtx.usedPct))
-        : 56;
-      return {
-        prefix: isEn ? 'Ctx ' : '上下文 ',
-        text: `${pct}%`,
-        tone: 'accent',
-        pillPct: pct,
-      };
-    }
-  }
-}
-
 const SettingsStructureTab = defineComponent({
   name: 'SettingsStructureTab',
   setup({ props, onCleanup }) {
     let activeThirdTab = normalizeStructureTabKey(uiStore.getState().settingsStructureTab);
-    let draftWindowMountMode = 'dual';
-    let draftPopoverWidthMode = 'auto';
-    let draftPopoverWidth = DEFAULT_CLIENT_POPOVER_WIDTH;
-    let draftEnableCliStatusLine = true;
-    let draftCliStatusLineSlots = null;
-    let draftShowTopbarMulti = true;
     let draftContextAgentMode = DEFAULT_CLIENT_CONTEXT_AGENT_MODE;
-    let draftTopbarSlots = [...DEFAULT_CLIENT_TOPBAR_SLOTS];
-    let draftHoverModules = [...DEFAULT_CLIENT_HOVER_MODULES];
     let draftOverviewModules = [...DEFAULT_CLIENT_OVERVIEW_MODULES];
     let draftOverviewMetrics = [...DEFAULT_CLIENT_OVERVIEW_METRICS];
     let draftShowStepTurnRail = false;
@@ -32611,17 +28982,6 @@ const SettingsStructureTab = defineComponent({
     let rawStepTokenComboText = DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT;
     let draftStepColumns = [...DEFAULT_CLIENT_STEP_COLUMNS];
     let latestSettings = null;
-    let latestWindowBridge = null;
-    let latestCliStatusLine = null;
-    let latestHostPlatform = 'win32';
-    let latestQuotas = null;
-
-    function getEffectiveDraftCliSlots() {
-      return resolveEffectiveClientCliStatusLineSlots({
-        cliStatusLineSlots: draftCliStatusLineSlots,
-        topbarCapsuleSlots: draftTopbarSlots,
-      });
-    }
 
     function isStructureVisible() {
       const st = uiStore.getState();
@@ -32629,34 +28989,17 @@ const SettingsStructureTab = defineComponent({
     }
 
     function buildDraftTelemetry() {
-      const effectiveCliSlots = getEffectiveDraftCliSlots();
-      const includeArgonPool =
-        hasArgonWeeklyQuotaPool(latestQuotas) ||
-        draftTopbarSlots.includes('argon_weekly') ||
-        effectiveCliSlots.includes('argon_weekly');
-      return buildStructurePreviewTelemetry(
-        latestSettings,
-        {
-          windowMountMode: draftWindowMountMode,
-          enableWindowOverlay: draftWindowMountMode !== 'sidebar',
-          popoverWidthMode: draftPopoverWidthMode,
-          popoverWidth: draftPopoverWidth,
-          enableCliStatusLine: draftEnableCliStatusLine,
-          showTopbarMultiSession: draftShowTopbarMulti,
-          contextAgentMode: draftContextAgentMode,
-          topbarCapsuleSlots: draftTopbarSlots,
-          hoverModules: draftHoverModules,
-          overviewModules: draftOverviewModules,
-          overviewMetrics: draftOverviewMetrics,
-          showStepTurnRail: draftShowStepTurnRail,
-          showStepAgentBadge: draftShowStepAgentBadge,
-          showStepSpeedColor: draftShowStepSpeedColor,
-          showStepFilterToolbar: draftShowStepFilterToolbar,
-          stepTokenComboFormat: draftStepTokenComboFormat,
-          stepTableColumns: draftStepColumns,
-        },
-        { includeArgonPool }
-      );
+      return buildStructurePreviewTelemetry(latestSettings, {
+        contextAgentMode: draftContextAgentMode,
+        overviewModules: draftOverviewModules,
+        overviewMetrics: draftOverviewMetrics,
+        showStepTurnRail: draftShowStepTurnRail,
+        showStepAgentBadge: draftShowStepAgentBadge,
+        showStepSpeedColor: draftShowStepSpeedColor,
+        showStepFilterToolbar: draftShowStepFilterToolbar,
+        stepTokenComboFormat: draftStepTokenComboFormat,
+        stepTableColumns: draftStepColumns,
+      });
     }
 
     async function persistStructurePatch(sectionComp, patchObj, successKey = 'settings.saved') {
@@ -32672,7 +29015,6 @@ const SettingsStructureTab = defineComponent({
       }
     }
 
-    // --- 3rd-Level Navigation Bar ---
     const thirdNavBtnMap = new Map();
     const thirdNavBtns = STRUCTURE_THIRD_TABS.map((item) => {
       const labelEl = h('span', {
@@ -32739,584 +29081,7 @@ const SettingsStructureTab = defineComponent({
       )
     );
 
-    // --- Pane 1: 挂载与胶囊栏 (`mount`) ---
-    const capsulePreviewWidget = CapsuleBarWidget({});
-    const mountPreviewCanvas = h('div', { className: 'structure-preview-canvas' }, [
-      capsulePreviewWidget.el,
-    ]);
-
-    const mountModeLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.str.mountMode'),
-    });
-    const popoverWidthLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.str.popoverWidthLabel'),
-    });
-    const multiToggleLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.str.multiToggle'),
-    });
-    const contextAgentModeLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.str.contextAgentModeLabel'),
-    });
-    const cliCapsuleLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.str.cliCapsuleToggle'),
-    });
-    const cliSlotsLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.str.cliSlotsLabel'),
-    });
-    const cliStatusHintEl = h('span', {
-      className: 'settings-hint-text cli-status-hint',
-    });
-    let cliActionBusy = false;
-    let activeCliStatusAction = '';
-    const cliStatusActionBtn = h('button', {
-      type: 'button',
-      className: 'cli-status-action-btn',
-      hidden: true,
-      text: t('settings.str.cliRestoreBtn'),
-      onClick: async () => {
-        if (cliActionBusy || !activeCliStatusAction) return;
-        cliActionBusy = true;
-        const actionToRun = activeCliStatusAction;
-        patchAttr(cliStatusActionBtn, 'disabled', true);
-        patchText(cliStatusActionBtn, t('settings.str.cliRestoringBtn'));
-        mountSection.refs.showStatus(t('settings.saving'), 0);
-        try {
-          const res = await triggerCliStatusLineAction(actionToRun);
-          if (res?.cliStatusLine) {
-            latestCliStatusLine = res.cliStatusLine;
-          }
-          if (res?.settings && typeof res.settings === 'object') {
-            latestSettings = { ...(latestSettings || {}), ...res.settings };
-            draftEnableCliStatusLine = latestSettings.enableCliStatusLine !== false;
-          }
-          mountSection.refs.showStatus(
-            res?.ok === false ? t('settings.saveFailed') : t('settings.saved'),
-            1800
-          );
-        } catch {
-          mountSection.refs.showStatus(t('settings.saveFailed'), 2500);
-        } finally {
-          cliActionBusy = false;
-          patchAttr(cliStatusActionBtn, 'disabled', false);
-          syncMountSectionMeta();
-          props.onLayoutChange?.();
-        }
-      },
-    });
-    const capsuleSlotsLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.str.capsuleSlotsLabel'),
-    });
-
-    const windowMountSelect = CustomSelect({
-      modelValue: draftWindowMountMode,
-      icon: 'dock',
-      options: getMountModeOptions(),
-      onUpdateModelValue: (val) => {
-        const nextMode = normalizeClientWindowMountMode(val);
-        draftWindowMountMode = nextMode;
-        syncMountSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(mountSection, {
-          windowMountMode: nextMode,
-          enableWindowOverlay: nextMode !== 'sidebar',
-        });
-      },
-    });
-
-    const popoverWidthStepper = CustomNumberInput({
-      modelValue: draftPopoverWidth,
-      min: MIN_CLIENT_POPOVER_WIDTH,
-      max: MAX_CLIENT_POPOVER_WIDTH,
-      step: 10,
-      ariaLabel: t('settings.str.popoverWidthLabel'),
-      onUpdateModelValue: (val) => {
-        const nextWidth = normalizeClientPopoverWidth(val);
-        draftPopoverWidth = nextWidth;
-        syncMountSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(mountSection, {
-          popoverWidthMode: draftPopoverWidthMode,
-          popoverWidth: draftPopoverWidth,
-        });
-      },
-    });
-
-    const popoverWidthNumWrap = h(
-      'span',
-      { className: 'settings-number-wrap', hidden: draftPopoverWidthMode !== 'custom' },
-      [popoverWidthStepper.el, h('span', { className: 'settings-number-unit', text: 'px' })]
-    );
-
-    const popoverWidthModeToggle = SegmentedControl({
-      ariaLabel: t('settings.str.popoverWidthLabel'),
-      modelValue: draftPopoverWidthMode,
-      options: getPopoverWidthModeOptions(),
-      onUpdateModelValue: (val) => {
-        draftPopoverWidthMode = normalizeClientPopoverWidthMode(val);
-        syncMountSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(mountSection, {
-          popoverWidthMode: draftPopoverWidthMode,
-          popoverWidth: draftPopoverWidth,
-        });
-      },
-    });
-
-    const multiSessionToggle = ToggleSwitch({
-      ariaLabelKey: 'settings.str.multiToggle',
-      preset: 'visibility',
-      modelValue: 'show',
-      onUpdateModelValue: (val) => {
-        draftShowTopbarMulti = val !== 'hide';
-        syncMountSectionMeta();
-        void persistStructurePatch(mountSection, {
-          showTopbarMultiSession: draftShowTopbarMulti,
-        });
-      },
-    });
-
-    const contextAgentModeToggle = SegmentedControl({
-      ariaLabel: t('settings.str.contextAgentModeLabel'),
-      modelValue: draftContextAgentMode,
-      options: getContextAgentModeOptions(),
-      onUpdateModelValue: (val) => {
-        const nextMode = normalizeClientContextAgentMode(val);
-        draftContextAgentMode = nextMode;
-        uiStore.setState({ ctxInspectorAgentId: nextMode });
-        syncMountSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(mountSection, {
-          contextAgentMode: nextMode,
-        });
-      },
-    });
-
-    const cliCapsuleToggle = ToggleSwitch({
-      ariaLabelKey: 'settings.str.cliCapsuleToggle',
-      preset: 'enable',
-      modelValue: 'on',
-      onUpdateModelValue: (val) => {
-        draftEnableCliStatusLine = val !== 'off';
-        syncMountSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(mountSection, {
-          enableCliStatusLine: draftEnableCliStatusLine,
-        });
-      },
-    });
-
-    const cliPreviewMultiTextEl = h('span', {
-      text: t('settings.str.cliPreviewRunning', { count: 1 }),
-    });
-    const cliPreviewMultiEl = h('span', { className: 'cli-preview-multi' }, [
-      h('span', { className: 'cli-preview-dot', 'aria-hidden': 'true', text: '●' }),
-      cliPreviewMultiTextEl,
-    ]);
-    const cliPreviewSlotParts = [];
-    const cliPreviewSepEls = [];
-    const cliPreviewChildren = [cliPreviewMultiEl];
-    for (let i = 0; i < 6; i += 1) {
-      if (i > 0) {
-        const sepEl = h('span', {
-          className: 'cli-preview-sep',
-          'aria-hidden': 'true',
-          text: '|',
-        });
-        cliPreviewSepEls.push(sepEl);
-        cliPreviewChildren.push(sepEl);
-      }
-      const prefixEl = h('span', { className: 'cli-preview-prefix' });
-      const valueEl = h('span', { className: 'cli-preview-val' });
-      const slotEl = h('span', { className: 'cli-preview-slot' }, [
-        prefixEl,
-        valueEl,
-      ]);
-      cliPreviewSlotParts.push({ slotEl, prefixEl, valueEl });
-      cliPreviewChildren.push(slotEl);
-    }
-    const cliPreviewEl = h('div', { className: 'cli-status-preview' }, cliPreviewChildren);
-
-    const cliSlotsList = EditableSlotList({
-      items: getEffectiveDraftCliSlots(),
-      options: getCapsuleMetricOptions(),
-      minItems: 1,
-      maxItems: 6,
-      addBtnTextFn: (count, max) => t('settings.str.addCliSlot', { count, max }),
-      onPreview: (previewItems) => {
-        draftCliStatusLineSlots = normalizeClientCliStatusLineSlots(previewItems);
-        refreshCliPreview();
-      },
-      onChange: (nextItems) => {
-        draftCliStatusLineSlots = normalizeClientCliStatusLineSlots(nextItems);
-        syncMountSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(mountSection, {
-          cliStatusLineSlots: draftCliStatusLineSlots,
-        });
-      },
-    });
-
-    const cliStatusFooterEl = h('div', { className: 'cli-status-footer', hidden: true }, [
-      cliStatusHintEl,
-      cliStatusActionBtn,
-    ]);
-
-    const cliStatusDetailEl = h('div', { className: 'cli-statusline-detail' }, [
-      cliPreviewEl,
-      h('div', { className: 'form-row' }, [cliSlotsLabelEl, cliSlotsList.el]),
-      cliStatusFooterEl,
-    ]);
-
-    const cliStatusGroupEl = h('div', { className: 'cli-statusline-group', hidden: true }, [
-      h('div', { className: 'settings-divider' }),
-      h('div', { className: 'settings-inline-row' }, [cliCapsuleLabelEl, cliCapsuleToggle.el]),
-      cliStatusDetailEl,
-    ]);
-
-    const topbarSlotsList = EditableSlotList({
-      items: draftTopbarSlots,
-      options: getCapsuleMetricOptions(),
-      minItems: 1,
-      maxItems: 5,
-      addBtnTextFn: (count, max) => t('settings.str.addCapsuleSlot', { count, max }),
-      onPreview: (previewItems) => {
-        draftTopbarSlots = normalizeClientTopbarSlots(previewItems);
-        refreshMountPreview();
-      },
-      onChange: (nextItems) => {
-        draftTopbarSlots = normalizeClientTopbarSlots(nextItems);
-        syncMountSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(mountSection, {
-          topbarCapsuleSlots: draftTopbarSlots,
-        });
-      },
-    });
-
-    const mountBridgeNotice = BridgeStatusNotice({});
-
-    const mountSection = CollapsibleSection({
-      collapsible: false,
-      icon: 'dock',
-      title: t('settings.str.mountSection'),
-      badgeText: t('settings.str.mountBadge', { count: draftTopbarSlots.length }),
-      onReset: () => {
-        draftWindowMountMode = 'dual';
-        draftPopoverWidthMode = 'auto';
-        draftPopoverWidth = DEFAULT_CLIENT_POPOVER_WIDTH;
-        popoverWidthStepper.setProps({ modelValue: DEFAULT_CLIENT_POPOVER_WIDTH });
-        draftEnableCliStatusLine = true;
-        draftCliStatusLineSlots = null;
-        draftShowTopbarMulti = true;
-        draftContextAgentMode = DEFAULT_CLIENT_CONTEXT_AGENT_MODE;
-        draftTopbarSlots = [...DEFAULT_CLIENT_TOPBAR_SLOTS];
-        uiStore.setState({ ctxInspectorAgentId: DEFAULT_CLIENT_CONTEXT_AGENT_MODE });
-        syncMountSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(
-          mountSection,
-          {
-            windowMountMode: 'dual',
-            enableWindowOverlay: true,
-            popoverWidthMode: 'auto',
-            popoverWidth: DEFAULT_CLIENT_POPOVER_WIDTH,
-            enableCliStatusLine: true,
-            cliStatusLineSlots: null,
-            showTopbarMultiSession: true,
-            contextAgentMode: DEFAULT_CLIENT_CONTEXT_AGENT_MODE,
-            topbarCapsuleSlots: [...DEFAULT_CLIENT_TOPBAR_SLOTS],
-          },
-          'settings.resetDone'
-        );
-      },
-      children: [
-        mountPreviewCanvas,
-        h('div', { className: 'settings-divider' }),
-        h('div', { className: 'form-row' }, [mountModeLabelEl, windowMountSelect.el]),
-        mountBridgeNotice.el,
-        h('div', { className: 'settings-inline-row' }, [
-          popoverWidthLabelEl,
-          h('div', { className: 'settings-inline-controls' }, [
-            popoverWidthModeToggle.el,
-            popoverWidthNumWrap,
-          ]),
-        ]),
-        h('div', { className: 'settings-inline-row' }, [
-          multiToggleLabelEl,
-          multiSessionToggle.el,
-        ]),
-        h('div', { className: 'settings-inline-row' }, [
-          contextAgentModeLabelEl,
-          contextAgentModeToggle.el,
-        ]),
-        h('div', { className: 'form-row' }, [capsuleSlotsLabelEl, topbarSlotsList.el]),
-        cliStatusGroupEl,
-      ],
-    });
-
-    function refreshCliPreview(previewData = null) {
-      const effectiveSlots = getEffectiveDraftCliSlots();
-      const isEn = getEffectiveLocale() === 'en-US';
-      const mockData = previewData || buildDraftTelemetry();
-      const { scopedConv, ctxAgent, aggregated } = resolveScopedConversation(
-        mockData,
-        'all',
-        resolveOverlayCtxInspectorAgentId(mockData, 'auto')
-      );
-      const slotCtx = buildCapsuleSlotContext(mockData, { scopedConv, ctxAgent, aggregated });
-      const runningCount = Math.max(
-        1,
-        Array.isArray(mockData?.runningConversations) ? mockData.runningConversations.length : 1
-      );
-      patchAttr(cliPreviewMultiEl, 'hidden', !draftShowTopbarMulti);
-      patchText(cliPreviewMultiTextEl, t('settings.str.cliPreviewRunning', { count: runningCount }));
-      for (let i = 0; i < cliPreviewSlotParts.length; i += 1) {
-        const parts = cliPreviewSlotParts[i];
-        const sepEl = i > 0 ? cliPreviewSepEls[i - 1] : null;
-        const key = effectiveSlots[i];
-        const visible = Boolean(key);
-        patchAttr(parts.slotEl, 'hidden', !visible);
-        if (sepEl) patchAttr(sepEl, 'hidden', !visible);
-        if (visible) {
-          const item = formatCliPreviewSlot(key, slotCtx, isEn);
-          const isPill = Number.isFinite(item.pillPct);
-          patchAttr(parts.slotEl, 'data-metric', key);
-          patchText(parts.prefixEl, item.prefix || '');
-          patchText(parts.valueEl, item.text || '');
-          patchStyleVar(parts.slotEl, '--cli-pill-pct', isPill ? `${item.pillPct}%` : '');
-          patchClasses(parts.slotEl, {
-            'is-pill': isPill,
-            'tone-good': item.tone === 'good',
-            'tone-info': item.tone === 'info',
-            'tone-accent': item.tone === 'accent',
-            'tone-muted': item.tone === 'muted',
-          });
-        }
-      }
-    }
-
-    function refreshMountPreview() {
-      if (!isStructureVisible() || activeThirdTab !== 'mount') return;
-      const mockData = buildDraftTelemetry();
-      capsulePreviewWidget.refs.update({ data: mockData });
-      refreshCliPreview(mockData);
-    }
-
-    function syncMountSectionMeta() {
-      windowMountSelect.setProps({
-        modelValue: draftWindowMountMode,
-        options: getMountModeOptions(),
-      });
-      mountBridgeNotice.refs.update({
-        visible: draftWindowMountMode !== 'sidebar',
-        windowBridge: latestWindowBridge,
-        hostPlatform: latestHostPlatform,
-      });
-      popoverWidthModeToggle.setProps({
-        modelValue: draftPopoverWidthMode,
-        options: getPopoverWidthModeOptions(),
-      });
-      patchAttr(popoverWidthNumWrap, 'hidden', draftPopoverWidthMode !== 'custom');
-      if (document?.activeElement !== popoverWidthStepper.refs.textField) {
-        popoverWidthStepper.setProps({
-          modelValue: draftPopoverWidth,
-          ariaLabel: t('settings.str.popoverWidthLabel'),
-        });
-      }
-      multiSessionToggle.setProps({
-        modelValue: draftShowTopbarMulti ? 'show' : 'hide',
-      });
-      contextAgentModeToggle.setProps({
-        modelValue: draftContextAgentMode,
-        options: getContextAgentModeOptions(),
-        ariaLabel: t('settings.str.contextAgentModeLabel'),
-      });
-      const cliInstalled = Boolean(latestCliStatusLine?.installed);
-      patchAttr(cliStatusGroupEl, 'hidden', !cliInstalled);
-      cliCapsuleToggle.setProps({
-        modelValue: draftEnableCliStatusLine ? 'on' : 'off',
-      });
-      patchAttr(cliStatusDetailEl, 'hidden', !draftEnableCliStatusLine);
-      const effectiveCliSlots = getEffectiveDraftCliSlots();
-      cliSlotsList.refs.setProps({
-        items: effectiveCliSlots,
-        options: getCapsuleMetricOptions({
-          quotas: latestQuotas,
-          selectedSlots: effectiveCliSlots,
-        }),
-        addBtnTextFn: (count, max) => t('settings.str.addCliSlot', { count, max }),
-      });
-      const preservedCustom = Boolean(latestCliStatusLine?.preservedCustom);
-      const isConfigured = Boolean(latestCliStatusLine?.configured);
-      const hasInlineSlotFlags = /(?:^|\s)--(?:slots|preset)(?:=|\s|$)/i.test(
-        String(latestCliStatusLine?.managedFlags || '')
-      );
-      const isPausedInCli = cliInstalled && !preservedCustom && !isConfigured && draftEnableCliStatusLine;
-      const cliHintText = preservedCustom
-        ? t('settings.str.cliCustomCmdHint')
-        : isPausedInCli
-          ? t('settings.str.cliPausedHint')
-          : hasInlineSlotFlags
-            ? t('settings.str.cliFlagsOverrideHint')
-            : '';
-      patchAttr(cliStatusFooterEl, 'hidden', !cliHintText);
-      patchClasses(cliStatusHintEl, { 'is-warn': preservedCustom || isPausedInCli });
-      patchText(cliStatusHintEl, cliHintText);
-      activeCliStatusAction = preservedCustom || isPausedInCli
-        ? 'force_install'
-        : hasInlineSlotFlags
-          ? 'clear_flags'
-          : '';
-      patchAttr(cliStatusActionBtn, 'hidden', !activeCliStatusAction);
-      patchClasses(cliStatusActionBtn, { 'is-warn': preservedCustom });
-      if (!cliActionBusy && activeCliStatusAction) {
-        patchText(
-          cliStatusActionBtn,
-          preservedCustom
-            ? t('settings.str.cliRestoreBtn')
-            : isPausedInCli
-              ? t('settings.str.cliEnableBtn')
-              : t('settings.str.cliClearFlagsBtn')
-        );
-      }
-      refreshCliPreview();
-      topbarSlotsList.refs.setProps({
-        items: draftTopbarSlots,
-        options: getCapsuleMetricOptions({
-          quotas: latestQuotas,
-          selectedSlots: draftTopbarSlots,
-        }),
-        addBtnTextFn: (count, max) => t('settings.str.addCapsuleSlot', { count, max }),
-      });
-      mountSection.refs.setBadge(
-        t('settings.str.mountBadge', { count: draftTopbarSlots.length })
-      );
-      const isDefault =
-        draftWindowMountMode === 'dual' &&
-        draftPopoverWidthMode === 'auto' &&
-        draftPopoverWidth === DEFAULT_CLIENT_POPOVER_WIDTH &&
-        draftEnableCliStatusLine === true &&
-        draftCliStatusLineSlots === null &&
-        draftShowTopbarMulti === true &&
-        draftContextAgentMode === DEFAULT_CLIENT_CONTEXT_AGENT_MODE &&
-        isSameList(draftTopbarSlots, DEFAULT_CLIENT_TOPBAR_SLOTS);
-      mountSection.refs.setResetDisabled(isDefault);
-      refreshMountPreview();
-    }
-
-    // --- Pane 2: 鼠标悬浮窗 (`hover`) ---
-    const hoverWidgetsContainerEl = h('div', { className: 'wm-hover-widgets' });
-    const hoverPreviewTipEl = h('div', { className: 'wm-hover-tip is-preview' }, [
-      hoverWidgetsContainerEl,
-    ]);
-    const hoverPreviewEmptyEl = h('div', {
-      className: 'structure-preview-empty',
-      hidden: true,
-      text: t('settings.str.hoverEmptyHint'),
-    });
-    const hoverPreviewHost = createDynamicWidgetHost({
-      containerEl: hoverWidgetsContainerEl,
-      mode: 'hover',
-      preview: true,
-      isVisibleFn: () => isStructureVisible() && activeThirdTab === 'hover',
-      initialModuleKeys: [],
-      getCtxAgentId: () =>
-        resolveOverlayCtxInspectorAgentId(
-          { settings: { contextAgentMode: draftContextAgentMode } },
-          'auto'
-        ),
-    });
-    const hoverPreviewCanvas = h('div', { className: 'structure-preview-canvas' }, [
-      hoverPreviewTipEl,
-      hoverPreviewEmptyEl,
-    ]);
-
-    const hoverModulesLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.str.hoverModulesLabel'),
-    });
-
-    const hoverModulesList = EditableSlotList({
-      items: draftHoverModules,
-      options: getOverviewModuleOptions(),
-      minItems: 0,
-      maxItems: 4,
-      emptyHintText: t('settings.str.hoverEmptyHint'),
-      addBtnTextFn: (count, max) => t('settings.str.addHoverModule', { count, max }),
-      onPreview: (previewItems) => {
-        draftHoverModules = normalizeClientHoverModules(previewItems);
-        refreshHoverPreview();
-      },
-      onChange: (nextItems) => {
-        draftHoverModules = normalizeClientHoverModules(nextItems);
-        syncHoverSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(hoverSection, {
-          hoverModules: draftHoverModules,
-        });
-      },
-    });
-
-    const hoverSection = CollapsibleSection({
-      collapsible: false,
-      icon: 'layers',
-      title: t('settings.str.hoverSection'),
-      badgeText: t('settings.str.hoverBadgeCount', { count: draftHoverModules.length }),
-      onReset: () => {
-        draftHoverModules = [...DEFAULT_CLIENT_HOVER_MODULES];
-        syncHoverSectionMeta();
-        props.onLayoutChange?.();
-        void persistStructurePatch(
-          hoverSection,
-          { hoverModules: [...DEFAULT_CLIENT_HOVER_MODULES] },
-          'settings.resetDone'
-        );
-      },
-      children: [
-        hoverPreviewCanvas,
-        h('div', { className: 'settings-divider' }),
-        h('div', { className: 'form-row' }, [hoverModulesLabelEl, hoverModulesList.el]),
-      ],
-    });
-
-    function refreshHoverPreview() {
-      if (!isStructureVisible() || activeThirdTab !== 'hover') return;
-      const hasModules = draftHoverModules.length > 0;
-      patchAttr(hoverPreviewTipEl, 'hidden', !hasModules);
-      patchAttr(hoverPreviewEmptyEl, 'hidden', hasModules);
-      patchText(hoverPreviewEmptyEl, t('settings.str.hoverEmptyHint'));
-      hoverPreviewHost.update({
-        moduleKeys: draftHoverModules,
-        data: buildDraftTelemetry(),
-      });
-    }
-
-    function syncHoverSectionMeta() {
-      hoverModulesList.refs.setProps({
-        items: draftHoverModules,
-        options: getOverviewModuleOptions(),
-        emptyHintText: t('settings.str.hoverEmptyHint'),
-        addBtnTextFn: (count, max) => t('settings.str.addHoverModule', { count, max }),
-      });
-      hoverSection.refs.setBadge(
-        draftHoverModules.length === 0
-          ? t('settings.str.hoverBadgeOff')
-          : t('settings.str.hoverBadgeCount', { count: draftHoverModules.length })
-      );
-      hoverSection.refs.setResetDisabled(
-        isSameList(draftHoverModules, DEFAULT_CLIENT_HOVER_MODULES)
-      );
-      refreshHoverPreview();
-    }
-
-    // --- Pane 3: 实时监控布局 (`overview`) ---
+    // --- Pane 1: Overview Layout (`overview`) ---
     const overviewPreviewContainerEl = h('div', { className: 'overview-modules-host is-preview' });
     const overviewPreviewHost = createDynamicWidgetHost({
       containerEl: overviewPreviewContainerEl,
@@ -33328,6 +29093,26 @@ const SettingsStructureTab = defineComponent({
     const overviewPreviewCanvas = h('div', { className: 'structure-preview-canvas' }, [
       overviewPreviewContainerEl,
     ]);
+
+    const contextAgentModeLabelEl = h('span', {
+      className: 'form-label',
+      text: t('settings.str.contextAgentModeLabel'),
+    });
+    const contextAgentModeToggle = SegmentedControl({
+      ariaLabel: t('settings.str.contextAgentModeLabel'),
+      modelValue: draftContextAgentMode,
+      options: getContextAgentModeOptions(),
+      onUpdateModelValue: (val) => {
+        const nextMode = normalizeClientContextAgentMode(val);
+        draftContextAgentMode = nextMode;
+        uiStore.setState({ ctxInspectorAgentId: nextMode });
+        syncOverviewSectionMeta();
+        props.onLayoutChange?.();
+        void persistStructurePatch(overviewSection, {
+          contextAgentMode: nextMode,
+        });
+      },
+    });
 
     const overviewModulesLabelEl = h('span', {
       className: 'form-label',
@@ -33347,7 +29132,7 @@ const SettingsStructureTab = defineComponent({
       items: draftOverviewModules,
       options: getOverviewModuleOptions(),
       minItems: 1,
-      maxItems: 4,
+      maxItems: 5,
       addBtnTextFn: (count, max) => t('settings.str.addOverviewModule', { count, max }),
       onPreview: (previewItems) => {
         draftOverviewModules = normalizeClientOverviewModules(previewItems);
@@ -33393,13 +29178,16 @@ const SettingsStructureTab = defineComponent({
         metCount: draftOverviewMetrics.length,
       }),
       onReset: () => {
+        draftContextAgentMode = DEFAULT_CLIENT_CONTEXT_AGENT_MODE;
         draftOverviewModules = [...DEFAULT_CLIENT_OVERVIEW_MODULES];
         draftOverviewMetrics = [...DEFAULT_CLIENT_OVERVIEW_METRICS];
+        uiStore.setState({ ctxInspectorAgentId: DEFAULT_CLIENT_CONTEXT_AGENT_MODE });
         syncOverviewSectionMeta();
         props.onLayoutChange?.();
         void persistStructurePatch(
           overviewSection,
           {
+            contextAgentMode: DEFAULT_CLIENT_CONTEXT_AGENT_MODE,
             overviewModules: [...DEFAULT_CLIENT_OVERVIEW_MODULES],
             overviewMetrics: [...DEFAULT_CLIENT_OVERVIEW_METRICS],
           },
@@ -33408,6 +29196,11 @@ const SettingsStructureTab = defineComponent({
       },
       children: [
         overviewPreviewCanvas,
+        h('div', { className: 'settings-divider' }),
+        h('div', { className: 'settings-inline-row' }, [
+          contextAgentModeLabelEl,
+          contextAgentModeToggle.el,
+        ]),
         h('div', { className: 'settings-divider' }),
         h('div', { className: 'form-row' }, [overviewModulesLabelEl, overviewModulesList.el]),
         h('div', { className: 'settings-divider' }),
@@ -33428,6 +29221,11 @@ const SettingsStructureTab = defineComponent({
     }
 
     function syncOverviewSectionMeta() {
+      contextAgentModeToggle.setProps({
+        modelValue: draftContextAgentMode,
+        options: getContextAgentModeOptions(),
+        ariaLabel: t('settings.str.contextAgentModeLabel'),
+      });
       overviewModulesList.refs.setProps({
         items: draftOverviewModules,
         options: getOverviewModuleOptions(),
@@ -33447,13 +29245,14 @@ const SettingsStructureTab = defineComponent({
         })
       );
       const isDefault =
+        draftContextAgentMode === DEFAULT_CLIENT_CONTEXT_AGENT_MODE &&
         isSameList(draftOverviewModules, DEFAULT_CLIENT_OVERVIEW_MODULES) &&
         isSameList(draftOverviewMetrics, DEFAULT_CLIENT_OVERVIEW_METRICS);
       overviewSection.refs.setResetDisabled(isDefault);
       refreshOverviewPreview();
     }
 
-    // --- Pane 4: 调用明细字段 (`steps`) ---
+    // --- Pane 2: Step Table Columns (`steps`) ---
     const stepTablePreview = StepTableWidget({
       standalone: true,
       interactiveBadges: false,
@@ -33744,11 +29543,6 @@ const SettingsStructureTab = defineComponent({
 
     function syncPreviewTickers() {
       const visible = isStructureVisible();
-      if (visible && activeThirdTab === 'hover') {
-        hoverPreviewHost.resumeTickers();
-      } else {
-        hoverPreviewHost.pauseTickers();
-      }
       if (visible && activeThirdTab === 'overview') {
         overviewPreviewHost.resumeTickers();
       } else {
@@ -33761,9 +29555,7 @@ const SettingsStructureTab = defineComponent({
 
     function refreshActivePreview() {
       if (!isStructureVisible()) return;
-      if (activeThirdTab === 'mount') refreshMountPreview();
-      else if (activeThirdTab === 'hover') refreshHoverPreview();
-      else if (activeThirdTab === 'overview') refreshOverviewPreview();
+      if (activeThirdTab === 'overview') refreshOverviewPreview();
       else if (activeThirdTab === 'steps') refreshStepsPreview();
     }
 
@@ -33780,8 +29572,6 @@ const SettingsStructureTab = defineComponent({
         patchClasses(entry.btn, { 'is-active': isActive });
         patchAttr(entry.btn, 'aria-selected', isActive ? 'true' : 'false');
       }
-      patchAttr(mountSection.el, 'hidden', nextTab !== 'mount');
-      patchAttr(hoverSection.el, 'hidden', nextTab !== 'hover');
       patchAttr(overviewSection.el, 'hidden', nextTab !== 'overview');
       patchAttr(stepsSection.el, 'hidden', nextTab !== 'steps');
       refreshActivePreview();
@@ -33790,37 +29580,14 @@ const SettingsStructureTab = defineComponent({
     }
 
     const rootEl = h('div', { className: 'settings-tab-stack' }, [
-      mountSection.el,
-      hoverSection.el,
       overviewSection.el,
       stepsSection.el,
     ]);
 
-    function renderSettings(
-      settings,
-      windowBridge = latestWindowBridge,
-      hostPlatform = latestHostPlatform,
-      cliStatusLine = latestCliStatusLine,
-      quotas = latestQuotas
-    ) {
+    function renderSettings(settings) {
       if (!settings) return;
       latestSettings = settings;
-      if (windowBridge !== undefined) latestWindowBridge = windowBridge;
-      if (hostPlatform) latestHostPlatform = hostPlatform;
-      if (cliStatusLine !== undefined) latestCliStatusLine = cliStatusLine;
-      if (quotas !== undefined) latestQuotas = quotas;
-      draftWindowMountMode = normalizeClientWindowMountMode(
-        settings.windowMountMode,
-        settings.enableWindowOverlay
-      );
-      draftPopoverWidthMode = normalizeClientPopoverWidthMode(settings.popoverWidthMode);
-      draftPopoverWidth = normalizeClientPopoverWidth(settings.popoverWidth);
-      draftEnableCliStatusLine = settings.enableCliStatusLine !== false;
-      draftCliStatusLineSlots = normalizeClientCliStatusLineSlots(settings.cliStatusLineSlots);
-      draftShowTopbarMulti = settings.showTopbarMultiSession !== false;
       draftContextAgentMode = normalizeClientContextAgentMode(settings.contextAgentMode);
-      draftTopbarSlots = normalizeClientTopbarSlots(settings.topbarCapsuleSlots);
-      draftHoverModules = normalizeClientHoverModules(settings.hoverModules);
       draftOverviewModules = normalizeClientOverviewModules(settings.overviewModules);
       draftOverviewMetrics = normalizeClientOverviewMetrics(settings.overviewMetrics);
       draftShowStepTurnRail = settings.showStepTurnRail === true;
@@ -33833,8 +29600,6 @@ const SettingsStructureTab = defineComponent({
       rawStepTokenComboText = draftStepTokenComboFormat;
       draftStepColumns = normalizeClientStepColumns(settings.stepTableColumns);
 
-      syncMountSectionMeta();
-      syncHoverSectionMeta();
       syncOverviewSectionMeta();
       syncStepsSectionMeta();
     }
@@ -33845,21 +29610,7 @@ const SettingsStructureTab = defineComponent({
         patchText(entry.labelEl, t(entry.labelKey));
       }
 
-      mountSection.refs.setTitle(t('settings.str.mountSection'));
-      mountSection.refs.setResetLabel(t('settings.resetBtn'));
-      patchText(mountModeLabelEl, t('settings.str.mountMode'));
-      patchText(popoverWidthLabelEl, t('settings.str.popoverWidthLabel'));
-      popoverWidthStepper.setProps({ ariaLabel: t('settings.str.popoverWidthLabel') });
-      patchText(multiToggleLabelEl, t('settings.str.multiToggle'));
       patchText(contextAgentModeLabelEl, t('settings.str.contextAgentModeLabel'));
-      patchText(cliCapsuleLabelEl, t('settings.str.cliCapsuleToggle'));
-      patchText(cliSlotsLabelEl, t('settings.str.cliSlotsLabel'));
-      patchText(capsuleSlotsLabelEl, t('settings.str.capsuleSlotsLabel'));
-
-      hoverSection.refs.setTitle(t('settings.str.hoverSection'));
-      hoverSection.refs.setResetLabel(t('settings.resetBtn'));
-      patchText(hoverModulesLabelEl, t('settings.str.hoverModulesLabel'));
-
       overviewSection.refs.setTitle(t('settings.str.overviewSection'));
       overviewSection.refs.setResetLabel(t('settings.resetBtn'));
       patchText(overviewModulesLabelEl, t('settings.str.overviewModulesLabel'));
@@ -33879,8 +29630,6 @@ const SettingsStructureTab = defineComponent({
       patchAttr(stepTokenComboInput, 'aria-label', t('settings.str.stepTokenComboLabel'));
       patchText(stepColsLabelEl, t('settings.str.stepsColsLabel'));
 
-      syncMountSectionMeta();
-      syncHoverSectionMeta();
       syncOverviewSectionMeta();
       syncStepsSectionMeta();
     }
@@ -33908,28 +29657,15 @@ const SettingsStructureTab = defineComponent({
       }
     );
 
-    syncMountSectionMeta();
-    syncHoverSectionMeta();
     syncOverviewSectionMeta();
     syncStepsSectionMeta();
     applyActiveThirdTab(activeThirdTab);
 
     onCleanup(() => {
       unsubUi();
-      mountBridgeNotice.destroy();
-      capsulePreviewWidget.destroy();
-      hoverPreviewHost.destroy();
       overviewPreviewHost.destroy();
       stepTablePreview.destroy();
-      windowMountSelect.destroy();
-      popoverWidthStepper.destroy();
-      popoverWidthModeToggle.destroy();
-      multiSessionToggle.destroy();
       contextAgentModeToggle.destroy();
-      cliCapsuleToggle.destroy();
-      cliSlotsList.destroy();
-      topbarSlotsList.destroy();
-      hoverModulesList.destroy();
       overviewModulesList.destroy();
       overviewMetricsList.destroy();
       stepTurnRailToggle.destroy();
@@ -33937,8 +29673,6 @@ const SettingsStructureTab = defineComponent({
       stepSpeedColorToggle.destroy();
       stepFilterToolbarToggle.destroy();
       stepColumnsList.destroy();
-      mountSection.destroy();
-      hoverSection.destroy();
       overviewSection.destroy();
       stepsSection.destroy();
     });
@@ -33947,37 +29681,23 @@ const SettingsStructureTab = defineComponent({
       el: rootEl,
       refs: {
         thirdNavBar,
-        capsulePreviewWidget,
-        mountBridgeNotice,
-        hoverPreviewHost,
         overviewPreviewHost,
         stepTablePreview,
-        windowMountSelect,
-        multiSessionToggle,
         contextAgentModeToggle,
-        cliCapsuleToggle,
-        cliStatusGroupEl,
-        cliStatusDetailEl,
-        cliPreviewEl,
-        cliSlotsList,
-        cliStatusFooterEl,
-        cliStatusHintEl,
-        cliStatusActionBtn,
-        topbarSlotsList,
-        hoverModulesList,
         overviewModulesList,
         overviewMetricsList,
         stepTurnRailToggle,
         stepAgentBadgeToggle,
         stepSpeedColorToggle,
         stepFilterToolbarToggle,
+        stepTokenComboInput,
         stepColumnsList,
-        mountSection,
-        hoverSection,
         overviewSection,
         stepsSection,
         renderSettings,
         refreshLabels,
+        refreshActivePreview,
+        setActiveThirdTab: applyActiveThirdTab,
       },
     };
   },
@@ -33985,1535 +29705,13 @@ const SettingsStructureTab = defineComponent({
 return { SettingsStructureTab };
 })();
 
-// --- src/views/settings/SettingsAccountTab.js ---
-const { SettingsAccountTab } = (() => {
-/**
- * @fileoverview Multi-account switcher, quota trajectory chart, risk gate, and passphrase vault UI.
- * Reuses `SegmentedControl`, `CustomSelect`, `AccountQuotaTrendCard`, `.ctx-risk-mask`,
- * `.settings-bridge-notice`, `.status-tag`, `.btn-ghost-sm`, `.btn-danger-confirm`, and `.quota-pool-row`.
- */
-
-
-const key = (name) => `settings.account.${name}`;
-const fmtPct = (v) => String(+Number(v).toFixed(1));
-
-let warmAccountCache = null;
-
-const errors = new Set([
-  'unsupported', 'invalidEmail', 'invalidCredential', 'credentialTooLarge', 'notFound',
-  'noCurrentCredential', 'busy', 'storeFailed', 'rollbackFailed', 'credentialAccessDenied',
-  'credentialChanged', 'credentialRejected', 'identityMismatch', 'oauthClientUnavailable',
-  'oauthUnavailable', 'quotaUnavailable',
-  'switchStartFailed', 'clientCloseFailed', 'clientRestartFailed',
-  'loginStartFailed', 'loginExchangeFailed', 'loginExpired', 'loginDenied',
-  'vaultLocked', 'wrongPassword', 'invalidPassword', 'passwordMismatch',
-  'passwordRateLimited', 'vaultDecryptFailed', 'invalidActionNonce', 'riskNotAccepted',
-]);
-
-const okToastKeys = new Set([
-  'saved', 'removed', 'switched',
-  'pwdEnabledToast', 'pwdChangedToast', 'pwdDisabledToast',
-  'vaultUnlockedToast', 'vaultLockedToast', 'vaultResetToast',
-]);
-
-function getAccountRefreshOptions() {
-  return [
-    { value: 10, label: t(key('refresh10m')) },
-    { value: 30, label: t(key('refresh30m')) },
-    { value: 60, label: t(key('refresh1h')) },
-    { value: 180, label: t(key('refresh3h')) },
-    { value: 360, label: t(key('refresh6h')) },
-    { value: 720, label: t(key('refresh12h')) },
-    { value: 1440, label: t(key('refresh24h')) },
-  ];
-}
-
-function getPwdModeOptions() {
-  return [
-    { value: 'change', label: t(key('pwdTabChange')) },
-    { value: 'disable', label: t(key('pwdTabDisable')) },
-  ];
-}
-
-function formatValidCountdown(isoTime) {
-  if (!isoTime) return '';
-  const ms = Date.parse(isoTime);
-  if (!Number.isFinite(ms) || ms <= Date.now()) return '';
-  return formatCountdown(isoTime);
-}
-
-function syncRemainingMeter(wrapEl, quotaLabelEl, resetEl, fillEl, hasData, labelText, remVal, resetTime) {
-  patchAttr(wrapEl, 'hidden', !hasData);
-  if (!hasData) return;
-  const clamped = Math.max(0, Math.min(100, Number(remVal) || 0));
-  patchText(quotaLabelEl, labelText);
-  const cd = formatValidCountdown(resetTime);
-  patchText(resetEl, cd);
-  patchAttr(resetEl, 'hidden', !cd);
-  patchStyleVar(fillEl, '--fill-w', `${+clamped.toFixed(1)}%`);
-  patchClasses(fillEl, {
-    'tone-warn': clamped > 15 && clamped <= 30,
-    'tone-danger': clamped <= 15,
-  });
-}
-
-function renderQuotaRows(container, quotaPools) {
-  const locale = getEffectiveLocale();
-  const pools = (Array.isArray(quotaPools) ? quotaPools : []).filter(
-    (pool) => Number.isFinite(pool?.remainingPct) || Number.isFinite(pool?.weeklyRemainingPct)
-  );
-  patchKeyedList(container, pools, {
-    keyFn: (pool) => pool.poolKey || pool.poolLabel,
-    sigFn: (pool, idx) =>
-      JSON.stringify([
-        idx > 0,
-        locale,
-        pool.poolLabel,
-        pool.remainingPct,
-        pool.weeklyRemainingPct,
-        pool.resetTime,
-        pool.weeklyResetTime,
-      ]),
-    createRow: () => {
-      const poolTitle = h('div', { className: 'account-pool-label' });
-
-      const label5h = h('span', { className: 'quota-win-title settings-account-quota text-mono' });
-      const reset5h = h('span', { className: 'panel-meta quota-win-meta text-mono', hidden: true });
-      const fill5h = h('div', { className: 'progress-fill' });
-      const meter5h = h('div', { className: 'account-meter-col' }, [
-        h('div', { className: 'panel-header quota-win-head' }, [
-          h('span', { className: 'quota-win-left' }, [label5h]),
-          reset5h,
-        ]),
-        h('div', { className: 'progress-track' }, [fill5h]),
-      ]);
-
-      const labelWk = h('span', { className: 'quota-win-title settings-account-quota text-mono' });
-      const resetWk = h('span', { className: 'panel-meta quota-win-meta text-mono', hidden: true });
-      const fillWk = h('div', { className: 'progress-fill' });
-      const meterWk = h('div', { className: 'account-meter-col' }, [
-        h('div', { className: 'panel-header quota-win-head' }, [
-          h('span', { className: 'quota-win-left' }, [labelWk]),
-          resetWk,
-        ]),
-        h('div', { className: 'progress-track' }, [fillWk]),
-      ]);
-
-      const gridEl = h('div', { className: 'account-pool-meters' }, [meter5h, meterWk]);
-      const el = h('div', { className: 'quota-pool-row' }, [poolTitle, gridEl]);
-      return {
-        el,
-        refs: { el, poolTitle, gridEl, meter5h, label5h, reset5h, fill5h, meterWk, labelWk, resetWk, fillWk },
-      };
-    },
-    updateRow: (refs, pool, idx) => {
-      patchClasses(refs.el, { 'has-divider': idx > 0 });
-      patchText(refs.poolTitle, pool.poolLabel || pool.poolKey);
-      const has5h = Number.isFinite(pool.remainingPct);
-      const hasWk = Number.isFinite(pool.weeklyRemainingPct);
-      patchClasses(refs.gridEl, { 'is-single': (has5h ? 1 : 0) + (hasWk ? 1 : 0) <= 1 });
-
-      syncRemainingMeter(
-        refs.meter5h,
-        refs.label5h,
-        refs.reset5h,
-        refs.fill5h,
-        has5h,
-        has5h ? t(key('quota5h'), { percent: fmtPct(pool.remainingPct) }) : '',
-        pool.remainingPct,
-        pool.resetTime
-      );
-      syncRemainingMeter(
-        refs.meterWk,
-        refs.labelWk,
-        refs.resetWk,
-        refs.fillWk,
-        hasWk,
-        hasWk ? t(key('quotaWeekly'), { percent: fmtPct(pool.weeklyRemainingPct) }) : '',
-        pool.weeklyRemainingPct,
-        pool.weeklyResetTime
-      );
-    },
-  });
-  patchAttr(container, 'hidden', pools.length === 0);
-  return pools.length;
-}
-
-function needsLegacyUltraTierRefresh(cached) {
-  if (!cached || cached.tierId || cached.tierMultiplier) return false;
-  const name = String(cached.tierName || '');
-  return /\bultra\b/i.test(name) && !/\b(?:5x|20x)\b/i.test(name);
-}
-
-function isValidVaultPassphrase(raw) {
-  return typeof raw === 'string' && raw.length >= 4 && raw.length <= 128 && Boolean(raw.trim());
-}
-
-const SettingsAccountTab = defineComponent({
-  name: 'SettingsAccountTab',
-  setup({ props, onCleanup }) {
-    const initialSettings = telemetryStore.getState().telemetry?.settings;
-    let account = null;
-    let quotas = null;
-    let refreshMinutes = normalizeAccountQuotaRefreshMinutes(
-      initialSettings?.accountQuotaRefreshMinutes ?? DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES
-    );
-    let draftRiskAccepted = Boolean(initialSettings?.accountSwitchRiskAccepted);
-    let acceptingRisk = false;
-    let riskLockedFromServer = warmAccountCache ? Boolean(warmAccountCache.riskLocked) : true;
-    let accounts = warmAccountCache ? [...warmAccountCache.accounts] : [];
-    let selectedEmail = warmAccountCache ? warmAccountCache.selectedEmail : '';
-    let supported = warmAccountCache ? warmAccountCache.supported : null;
-    let vaultSecurity = warmAccountCache?.vaultSecurity
-      ? { ...warmAccountCache.vaultSecurity }
-      : { enabled: false, unlocked: true };
-    let quotaHistory = warmAccountCache?.quotaHistory ? { ...warmAccountCache.quotaHistory } : {};
-    let actionNonce = warmAccountCache?.actionNonce || '';
-    let operation = '';
-    let status = '';
-    let statusClearTimer = null;
-    let confirmTarget = null;
-    let confirmClearTimer = null;
-    let switchState = null;
-    let importOpen = false;
-    let pwdDrawerOpen = false;
-    let pwdManageMode = 'change';
-    let forgotResetOpen = false;
-    let refreshingSavedQuotas = false;
-    let disposed = false;
-    let loginSession = null;
-    let loginTimer;
-    let loginGeneration = 0;
-    let loginRefreshEmail = '';
-    const savedQuotas = new Map(warmAccountCache ? warmAccountCache.savedQuotasEntries : []);
-    const quotaInFlight = new Set();
-    const quotaVisibleLoading = new Set();
-    const quotaErrors = new Map();
-
-    function isVaultLocked() {
-      return Boolean(vaultSecurity?.enabled && !vaultSecurity?.unlocked);
-    }
-
-    function syncWarmCache() {
-      if (supported !== true) return;
-      warmAccountCache = {
-        supported,
-        riskLocked: riskLockedFromServer,
-        accounts: [...accounts],
-        selectedEmail,
-        savedQuotasEntries: [...savedQuotas.entries()],
-        vaultSecurity: { ...vaultSecurity },
-        quotaHistory: { ...quotaHistory },
-        actionNonce,
-      };
-    }
-
-    function clearConfirmTarget(shouldRender = false) {
-      if (confirmClearTimer) {
-        clearTimeout(confirmClearTimer);
-        confirmClearTimer = null;
-      }
-      if (!confirmTarget) return;
-      confirmTarget = null;
-      if (shouldRender && !disposed) render();
-    }
-
-    function armOrRunConfirm(type, targetKey, runFn) {
-      if (confirmTarget && confirmTarget.type === type && confirmTarget.key === targetKey) {
-        clearConfirmTarget(false);
-        runFn();
-        return;
-      }
-      if (confirmClearTimer) clearTimeout(confirmClearTimer);
-      confirmTarget = { type, key: targetKey };
-      confirmClearTimer = setTimeout(() => clearConfirmTarget(true), 4500);
-      render();
-    }
-
-    function setTransientStatus(nextStatus, autoClearMs = 0) {
-      if (statusClearTimer) {
-        clearTimeout(statusClearTimer);
-        statusClearTimer = null;
-      }
-      status = nextStatus;
-      if (nextStatus && autoClearMs > 0) {
-        statusClearTimer = setTimeout(() => {
-          statusClearTimer = null;
-          if (!disposed && status === nextStatus) {
-            status = '';
-            render();
-          }
-        }, autoClearMs);
-      }
-    }
-
-    function clearPasswordInputs() {
-      unlockInput.value = '';
-      pwdCurrentInput.value = '';
-      pwdNewInput.value = '';
-      pwdConfirmInput.value = '';
-    }
-
-    // --- Section 1: Active Account Card Host ---
-    const activeCardHost = h('div', { className: 'account-cards-stack' });
-
-    // --- Section 2: Quota Trend Line Chart Card ---
-    const quotaTrendCard = AccountQuotaTrendCard();
-
-    // --- Section 3: Multi-Account Toolbar, Drawers, Backup Cards & Risk Gate ---
-    const loginBtnLabel = h('span');
-    const loginButton = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-primary settings-account-login',
-        onClick: () => {
-          clearConfirmTarget(false);
-          void request('loginStart', { language: getEffectiveLocale() });
-        },
-      },
-      [createSvgIcon('plus', { size: 12 }), loginBtnLabel]
-    );
-    const cancelLogin = h('button', {
-      type: 'button',
-      className: 'btn-secondary settings-account-login-cancel',
-      hidden: true,
-      onClick: () => request('loginCancel', { id: loginSession?.id }),
-    });
-    const importToggleLabel = h('span');
-    const importToggleBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary',
-        onClick: () => {
-          clearConfirmTarget(false);
-          importOpen = !importOpen;
-          if (importOpen) {
-            pwdDrawerOpen = false;
-            clearPasswordInputs();
-          }
-          render();
-          if (importOpen) credential.focus?.();
-        },
-      },
-      [importToggleLabel]
-    );
-
-    const pwdToggleIcon = createSvgIcon('lock', { size: 12 });
-    const pwdToggleLabel = h('span');
-    const pwdToggleBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary settings-account-pwd-toggle',
-        onClick: () => {
-          clearConfirmTarget(false);
-          pwdDrawerOpen = !pwdDrawerOpen;
-          if (pwdDrawerOpen) {
-            importOpen = false;
-            pwdManageMode = 'change';
-            pwdModeSegment.setProps({ modelValue: 'change', options: getPwdModeOptions() });
-          }
-          clearPasswordInputs();
-          render();
-          if (pwdDrawerOpen) {
-            (vaultSecurity.enabled ? pwdCurrentInput : pwdNewInput).focus?.();
-          }
-        },
-      },
-      [pwdToggleIcon, pwdToggleLabel]
-    );
-
-    const lockNowLabel = h('span');
-    const lockNowBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary settings-account-lock-now',
-        hidden: true,
-        onClick: () => {
-          clearConfirmTarget(false);
-          pwdDrawerOpen = false;
-          importOpen = false;
-          clearPasswordInputs();
-          void request('lockVault');
-        },
-      },
-      [createSvgIcon('lock', { size: 12 }), lockNowLabel]
-    );
-
-    const feedback = h('span', {
-      className: 'settings-action-desc account-status-inline',
-      role: 'status',
-      hidden: true,
-    });
-    const refreshIntervalSelect = CustomSelect({
-      className: 'account-refresh-select',
-      icon: 'clock',
-      modelValue: refreshMinutes,
-      options: getAccountRefreshOptions(),
-      onUpdateModelValue: async (nextVal) => {
-        const nextMins = normalizeAccountQuotaRefreshMinutes(nextVal);
-        refreshMinutes = nextMins;
-        refreshIntervalSelect.setValue(nextMins);
-        void refreshSavedQuotas();
-        try {
-          await saveSettingsPatch({ accountQuotaRefreshMinutes: nextMins });
-        } catch {
-          // Keep selected interval locally if save fails transiently
-        }
-      },
-    });
-    patchAttr(refreshIntervalSelect.refs.triggerBtn, 'aria-label', t(key('refreshFreqAria')));
-    patchAttr(refreshIntervalSelect.refs.triggerBtn, 'title', t(key('refreshFreqAria')));
-
-    const reload = h(
-      'button',
-      {
-        type: 'button',
-        className: 'icon-btn',
-        onClick: () => request('list'),
-      },
-      [createSvgIcon('refresh', { size: 13 })]
-    );
-
-    // Locked Vault Notice (reusing `.settings-bridge-notice`)
-    const unlockHintLabel = h('span', { className: 'settings-bridge-title' });
-    const forgotToggleBtn = h('button', {
-      type: 'button',
-      className: 'btn-ghost-sm settings-account-forgot-btn',
-      onClick: () => {
-        forgotResetOpen = !forgotResetOpen;
-        clearConfirmTarget(false);
-        render();
-      },
-    });
-    const unlockInput = h('input', {
-      type: 'password',
-      className: 'settings-text-input account-import-input settings-account-unlock-input',
-      autocomplete: 'off',
-      spellcheck: 'false',
-      maxlength: 128,
-    });
-    const unlockSubmitBtn = h('button', {
-      type: 'submit',
-      className: 'btn-primary settings-account-unlock-submit',
-    });
-    const unlockForm = h(
-      'form',
-      {
-        className: 'account-import-row',
-        autocomplete: 'off',
-        onSubmit: submitUnlock,
-      },
-      [unlockInput, unlockSubmitBtn]
-    );
-    const resetHintEl = h('p', { className: 'settings-bridge-desc', hidden: true });
-    const resetVaultBtn = h('button', {
-      type: 'button',
-      className: 'btn-secondary btn-danger-confirm settings-account-reset-vault',
-      hidden: true,
-      onClick: () => {
-        armOrRunConfirm('resetVault', 'vault', () => {
-          void request('resetVault', { confirmReset: 'RESET' });
-        });
-      },
-    });
-    const unlockBox = h(
-      'div',
-      { className: 'settings-bridge-notice settings-account-unlock-box', hidden: true },
-      [
-        h('div', { className: 'settings-bridge-head' }, [
-          h('span', { className: 'settings-bridge-head-main' }, [
-            createSvgIcon('lock', { size: 13, className: 'settings-bridge-icon' }),
-            unlockHintLabel,
-          ]),
-          forgotToggleBtn,
-        ]),
-        unlockForm,
-        resetHintEl,
-        h('div', { className: 'settings-bridge-actions', hidden: true }, [resetVaultBtn]),
-      ]
-    );
-    const resetActionsWrap = resetVaultBtn.parentElement;
-
-    // Passphrase Setup / Manage Drawer (reusing `SegmentedControl`!)
-    const pwdModeSegment = SegmentedControl({
-      ariaLabel: t(key('pwdBtnManage')),
-      modelValue: pwdManageMode,
-      options: getPwdModeOptions(),
-      onUpdateModelValue: (val) => {
-        pwdManageMode = val === 'disable' ? 'disable' : 'change';
-        pwdModeSegment.setProps({ modelValue: pwdManageMode, options: getPwdModeOptions() });
-        clearPasswordInputs();
-        render();
-      },
-    });
-    const pwdCurrentInput = h('input', {
-      type: 'password',
-      className: 'settings-text-input account-import-input settings-account-pwd-current',
-      autocomplete: 'off',
-      spellcheck: 'false',
-      maxlength: 128,
-      hidden: true,
-    });
-    const pwdNewInput = h('input', {
-      type: 'password',
-      className: 'settings-text-input account-import-input settings-account-pwd-new',
-      autocomplete: 'off',
-      spellcheck: 'false',
-      maxlength: 128,
-    });
-    const pwdConfirmInput = h('input', {
-      type: 'password',
-      className: 'settings-text-input account-import-input settings-account-pwd-confirm',
-      autocomplete: 'off',
-      spellcheck: 'false',
-      maxlength: 128,
-    });
-    const pwdSubmitBtn = h('button', {
-      type: 'submit',
-      className: 'btn-primary settings-account-pwd-submit',
-    });
-    const pwdHint = h('div', { className: 'settings-action-desc' });
-    const pwdForm = h(
-      'form',
-      {
-        className: 'account-import-drawer settings-account-pwd-form',
-        autocomplete: 'off',
-        hidden: true,
-        onSubmit: submitPasswordDrawer,
-      },
-      [
-        pwdModeSegment.el,
-        h('div', { className: 'account-import-row' }, [
-          pwdCurrentInput,
-          pwdNewInput,
-          pwdConfirmInput,
-          pwdSubmitBtn,
-        ]),
-        pwdHint,
-      ]
-    );
-
-    // Credential Import Drawer
-    const credential = h('input', {
-      type: 'password',
-      className: 'settings-text-input account-import-input',
-      required: true,
-      autocomplete: 'off',
-      spellcheck: 'false',
-      maxlength: 16384,
-    });
-    const save = h('button', {
-      type: 'submit',
-      className: 'btn-primary',
-    });
-    const importHint = h('div', { className: 'settings-action-desc' });
-    const form = h(
-      'form',
-      {
-        className: 'settings-account-form account-import-drawer',
-        autocomplete: 'off',
-        hidden: true,
-        onSubmit: importCredential,
-      },
-      [
-        h('div', { className: 'account-import-row' }, [credential, save]),
-        importHint,
-      ]
-    );
-
-    // OAuth Browser Login & Switch Notices (reusing `.settings-bridge-notice`)
-    const loginMessage = h('p', {
-      className: 'settings-bridge-desc settings-action-desc',
-      role: 'status',
-      hidden: true,
-    });
-    const loginLink = h('a', {
-      className: 'settings-bridge-relaunch-btn',
-      target: '_blank',
-      rel: 'noopener noreferrer',
-      hidden: true,
-    });
-    const loginStrip = h(
-      'div',
-      { className: 'settings-bridge-notice is-restart', hidden: true },
-      [loginMessage, h('div', { className: 'settings-bridge-actions' }, [loginLink])]
-    );
-    const loginLinkWrap = loginLink.parentElement;
-
-    const pendingDesc = h('p', { className: 'settings-bridge-desc', role: 'status' });
-    const pending = h('div', { className: 'settings-bridge-notice', hidden: true }, [pendingDesc]);
-
-    const toolbarPanel = h('section', { className: 'panel account-toolbar-panel' }, [
-      h('div', { className: 'account-toolbar-row' }, [
-        h('div', { className: 'account-toolbar-left' }, [
-          loginButton,
-          cancelLogin,
-          importToggleBtn,
-          pwdToggleBtn,
-          lockNowBtn,
-        ]),
-        h('div', { className: 'account-toolbar-right' }, [
-          feedback,
-          refreshIntervalSelect.el,
-          reload,
-        ]),
-      ]),
-      unlockBox,
-      pwdForm,
-      form,
-      loginStrip,
-      pending,
-    ]);
-
-    const backupCardsHost = h('div', { className: 'account-cards-stack' });
-    const emptyPanel = h('section', { className: 'panel account-empty-panel', hidden: true }, [
-      h('div', { className: 'settings-action-desc account-empty-text' }),
-    ]);
-    const emptyTextEl = emptyPanel.firstChild;
-
-    // Risk Gate Stage (100% shared `.ctx-risk-stage` / `.ctx-risk-mask` with `SettingsOtherTab`)
-    const riskTitleEl = h('strong', {
-      className: 'ctx-risk-title',
-      text: t('settings.oth.ctxRiskTitle'),
-    });
-    const riskBodyEl = h('p', {
-      className: 'ctx-risk-desc',
-      text: t(key('riskBody')),
-    });
-    const riskAcceptBtnText = h('span', { text: t('settings.oth.ctxRiskAcceptBtn') });
-    const riskAcceptBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary btn-danger-confirm ctx-risk-accept-btn settings-account-risk-accept',
-        onClick: async () => {
-          if (acceptingRisk || draftRiskAccepted) return;
-          acceptingRisk = true;
-          draftRiskAccepted = true;
-          render();
-          try {
-            await saveSettingsPatch({ accountSwitchRiskAccepted: true });
-            await request('list');
-          } catch {
-            draftRiskAccepted = false;
-            setTransientStatus('storeFailed', 2800);
-          } finally {
-            acceptingRisk = false;
-            if (!disposed) render();
-          }
-        },
-      },
-      [createSvgIcon('warning', { size: 12 }), riskAcceptBtnText]
-    );
-    const riskMask = h(
-      'div',
-      {
-        className: 'ctx-risk-mask settings-account-risk-mask',
-        role: 'region',
-        'aria-label': t('settings.oth.ctxRiskTitle'),
-      },
-      [
-        h('div', { className: 'ctx-risk-head' }, [
-          createSvgIcon('warning', { size: 14, className: 'ctx-risk-icon' }),
-          riskTitleEl,
-        ]),
-        riskBodyEl,
-        riskAcceptBtn,
-      ]
-    );
-    const managedControlsBody = h('div', { className: 'ctx-controls-body is-locked' }, [
-      toolbarPanel,
-      backupCardsHost,
-    ]);
-    const riskStage = h('div', { className: 'ctx-risk-stage' }, [managedControlsBody, riskMask]);
-
-    function resolveActiveEmail() {
-      return account?.status === 'signedIn' ? (account.email || '').trim().toLowerCase() : '';
-    }
-
-    function createAccountCardDom(entry) {
-      const emailEl = h('span', {
-        className: 'settings-account-identity account-card-email',
-        text: entry.email,
-        title: entry.email,
-      });
-      const tierPill = h('span', { className: 'status-tag state-synced', hidden: true });
-      const statePill = h('span', { className: 'status-tag', hidden: true });
-
-      const captureBtn = h('button', {
-        type: 'button',
-        className: 'btn-ghost-sm',
-        hidden: true,
-        onClick: () => {
-          clearConfirmTarget(false);
-          void request('capture');
-        },
-      });
-      const selectBtn = h('button', {
-        type: 'button',
-        className: 'btn-ghost-sm',
-        hidden: true,
-        onClick: () => {
-          armOrRunConfirm('switch', entry.email, () => {
-            const curActive = resolveActiveEmail();
-            void request('switch', {
-              email: entry.email,
-              ...(curActive ? { activeEmail: curActive } : {}),
-            });
-          });
-        },
-      });
-      const loadQuotaBtn = h(
-        'button',
-        {
-          type: 'button',
-          className: 'icon-btn settings-account-load-quota',
-          hidden: true,
-          onClick: () => {
-            clearConfirmTarget(false);
-            void request('quota', { email: entry.email, manual: true });
-          },
-        },
-        [createSvgIcon('refresh', { size: 12 })]
-      );
-      const removeBtn = h(
-        'button',
-        {
-          type: 'button',
-          className: 'icon-btn slot-remove-btn settings-account-remove',
-          hidden: true,
-          onClick: () => {
-            armOrRunConfirm('remove', entry.email, () => {
-              void request('remove', { email: entry.email });
-            });
-          },
-        },
-        [createSvgIcon('close', { size: 12 })]
-      );
-      const removeConfirmBtn = h('button', {
-        type: 'button',
-        className: 'btn-ghost-sm btn-danger-confirm settings-account-remove-confirm',
-        hidden: true,
-        onClick: () => {
-          armOrRunConfirm('remove', entry.email, () => {
-            void request('remove', { email: entry.email });
-          });
-        },
-      });
-
-      const actionsWrap = h('div', { className: 'account-card-actions' }, [
-        captureBtn,
-        selectBtn,
-        loadQuotaBtn,
-        removeBtn,
-        removeConfirmBtn,
-      ]);
-      const poolsWrap = h('div', { className: 'account-pools-stack' });
-      const noteEl = h('div', { className: 'settings-action-desc account-card-note', hidden: true });
-
-      const cardEl = h('section', { className: 'panel account-card' }, [
-        h('div', { className: 'panel-header account-card-head' }, [
-          h('div', { className: 'account-card-meta' }, [emailEl, tierPill, statePill]),
-          actionsWrap,
-        ]),
-        poolsWrap,
-        noteEl,
-      ]);
-      return {
-        el: cardEl,
-        refs: {
-          cardEl,
-          emailEl,
-          tierPill,
-          statePill,
-          actionsWrap,
-          captureBtn,
-          selectBtn,
-          loadQuotaBtn,
-          removeBtn,
-          removeConfirmBtn,
-          poolsWrap,
-          noteEl,
-        },
-      };
-    }
-
-    function updateAccountCardDom(row, entry, ctx) {
-      const addr = entry.email;
-      const active = entry.isActive;
-      const isSaved = entry.isSaved;
-      const written = addr === selectedEmail && !active && switchState?.state === 'written';
-      const cached = active ? null : savedQuotas.get(addr);
-      const tierText = active
-        ? ctx.activeTierBadge
-        : cached?.tierName || cached?.tierId
-          ? formatAccountTierBadge({
-              tierId: cached.tierId,
-              tierName: cached.tierName,
-              tierMultiplier: cached.tierMultiplier,
-            })
-          : '';
-      const isSpinning = !active && quotaVisibleLoading.has(addr);
-      const canSwitch = !active && isSaved && ctx.riskAccepted;
-      const armedSwitch = confirmTarget?.type === 'switch' && confirmTarget.key === addr;
-      const armedRemove = confirmTarget?.type === 'remove' && confirmTarget.key === addr;
-
-      patchClasses(row.cardEl, { 'is-active-account': active });
-      patchText(row.emailEl, addr);
-      patchAttr(row.emailEl, 'title', addr);
-
-      patchText(row.tierPill, tierText);
-      patchAttr(row.tierPill, 'hidden', !tierText);
-
-      patchText(row.statePill, active ? t(key('active')) : written ? t(key('written')) : '');
-      patchClasses(row.statePill, { 'state-warn': written && !active });
-      patchAttr(row.statePill, 'hidden', !active && !written);
-
-      const showCapture = active && !isSaved && ctx.riskAccepted && supported !== false;
-      const showRemove = isSaved && ctx.riskAccepted;
-      const showQuotaRefresh = !active && isSaved && ctx.riskAccepted;
-      const hasAnyAction = showCapture || canSwitch || showQuotaRefresh || showRemove;
-      patchAttr(row.actionsWrap, 'hidden', !hasAnyAction);
-
-      patchText(row.captureBtn, t(key('capture')));
-      patchAttr(row.captureBtn, 'hidden', !showCapture);
-      patchAttr(row.captureBtn, 'disabled', !ctx.canWrite);
-
-      patchText(row.selectBtn, t(key(armedSwitch ? 'switchConfirm' : 'switch')));
-      patchAttr(row.selectBtn, 'title', t(key('switchHint')));
-      patchClasses(row.selectBtn, {
-        'settings-account-switch': canSwitch,
-        'btn-danger-confirm': armedSwitch,
-      });
-      patchAttr(row.selectBtn, 'hidden', !canSwitch);
-      patchAttr(row.selectBtn, 'disabled', !ctx.canWrite);
-
-      patchAttr(row.loadQuotaBtn, 'title', t(key(isSpinning ? 'loadingQuota' : 'loadQuota')));
-      patchAttr(row.loadQuotaBtn, 'aria-label', t(key('loadQuota')));
-      patchClasses(row.loadQuotaBtn, { 'is-spinning': isSpinning });
-      patchAttr(row.loadQuotaBtn, 'hidden', !showQuotaRefresh);
-      patchAttr(row.loadQuotaBtn, 'disabled', !ctx.canWrite || isSpinning);
-
-      patchAttr(row.removeBtn, 'title', t(key('remove')));
-      patchAttr(row.removeBtn, 'aria-label', t(key('remove')));
-      patchAttr(row.removeBtn, 'hidden', !showRemove || armedRemove);
-      patchAttr(row.removeBtn, 'disabled', !ctx.canWrite);
-
-      patchText(row.removeConfirmBtn, t(key('removeConfirm')));
-      patchAttr(row.removeConfirmBtn, 'hidden', !showRemove || !armedRemove);
-      patchAttr(row.removeConfirmBtn, 'disabled', !ctx.canWrite);
-
-      const displayedPools = active ? quotas?.pools || [] : cached?.pools || [];
-      const poolCount = renderQuotaRows(row.poolsWrap, displayedPools);
-      const quotaError = active ? '' : quotaErrors.get(addr);
-
-      let noteText = '';
-      if (quotaError) {
-        noteText = t(key(quotaError));
-      } else if (active && poolCount > 0 && quotas?.meta?.isStale) {
-        noteText = t(key('quotaStale'));
-      } else if (active && poolCount === 0) {
-        noteText = t(key('noQuota'));
-      } else if (!active && cached && poolCount === 0) {
-        noteText = t(key('emptyCredentialQuota'));
-      }
-      patchText(row.noteEl, noteText);
-      patchClasses(row.noteEl, { 'is-error': Boolean(quotaError) });
-      patchAttr(row.noteEl, 'hidden', !noteText);
-    }
-
-    function render() {
-      const signedIn = account?.status === 'signedIn';
-      const activeEmail = resolveActiveEmail();
-      if (activeEmail && selectedEmail === activeEmail && switchState?.state !== 'starting') {
-        selectedEmail = '';
-      }
-      const riskAccepted = Boolean(draftRiskAccepted);
-      if (!riskAccepted) {
-        refreshIntervalSelect.close?.();
-      }
-      const vaultLocked = isVaultLocked();
-      const canOperateVault =
-        riskAccepted &&
-        supported === true &&
-        !operation &&
-        status !== 'restarting' &&
-        switchState?.state !== 'starting';
-      const canWrite = canOperateVault && !vaultLocked;
-      const locale = getEffectiveLocale();
-      const activeTierBadge =
-        signedIn && (account?.tierName || account?.planName)
-          ? formatAccountTierBadge(account)
-          : '';
-      const cardCtx = { riskAccepted, canWrite, activeTierBadge };
-
-      // 1. Active Logged-in Account Card
-      const activeEntries = activeEmail
-        ? [
-            {
-              email: activeEmail,
-              isActive: true,
-              isSaved: riskAccepted && accounts.includes(activeEmail),
-            },
-          ]
-        : [];
-      patchAttr(activeCardHost, 'hidden', activeEntries.length === 0);
-      patchKeyedList(activeCardHost, activeEntries, {
-        keyFn: (entry) => entry.email,
-        sigFn: (entry) =>
-          JSON.stringify([
-            locale,
-            entry.isSaved,
-            riskAccepted,
-            canWrite,
-            confirmTarget?.key === entry.email ? confirmTarget.type : '',
-            quotas,
-            activeTierBadge,
-          ]),
-        createRow: createAccountCardDom,
-        updateRow: (row, entry) => updateAccountCardDom(row, entry, cardCtx),
-      });
-
-      // 2. Quota Trend Line Chart Card (always visible; locked to activeEmail when !riskAccepted)
-      quotaTrendCard.refs.update({
-        activeEmail,
-        activePools: quotas?.pools || [],
-        riskAccepted,
-        accounts,
-        savedQuotas,
-        quotaHistory,
-      });
-
-      // 3. Risk Gate Stage & Multi-Account Controls
-      patchClasses(managedControlsBody, { 'is-locked': !riskAccepted });
-      patchAttr(managedControlsBody, 'inert', !riskAccepted);
-      patchAttr(managedControlsBody, 'aria-hidden', riskAccepted ? null : 'true');
-      patchAttr(riskMask, 'hidden', riskAccepted);
-      patchAttr(riskMask, 'aria-label', t('settings.oth.ctxRiskTitle'));
-      patchText(riskTitleEl, t('settings.oth.ctxRiskTitle'));
-      patchText(riskBodyEl, t(key('riskBody')));
-      patchText(riskAcceptBtnText, t('settings.oth.ctxRiskAcceptBtn'));
-      patchAttr(riskAcceptBtn, 'disabled', acceptingRisk);
-
-      const loginActive = ['waiting', 'exchanging', 'saving'].includes(loginSession?.status);
-      patchText(loginBtnLabel, t(key('googleLogin')));
-      patchAttr(loginButton, 'disabled', !canWrite || loginActive);
-      patchText(cancelLogin, t(key('cancelLogin')));
-      patchAttr(cancelLogin, 'hidden', !loginActive);
-      patchAttr(cancelLogin, 'disabled', Boolean(operation) || loginSession?.status === 'saving');
-
-      patchText(importToggleLabel, t(key('importExisting')));
-      patchClasses(importToggleBtn, { 'is-open': importOpen });
-      patchAttr(importToggleBtn, 'hidden', supported === false);
-      patchAttr(importToggleBtn, 'disabled', !canWrite);
-
-      patchSvgIcon(pwdToggleIcon, vaultSecurity.enabled ? 'unlock' : 'lock');
-      patchText(pwdToggleLabel, t(key(vaultSecurity.enabled ? 'pwdBtnManage' : 'pwdBtnSet')));
-      patchClasses(pwdToggleBtn, { 'is-open': pwdDrawerOpen });
-      patchAttr(pwdToggleBtn, 'hidden', supported === false || vaultLocked);
-      patchAttr(pwdToggleBtn, 'disabled', !canOperateVault);
-
-      patchText(lockNowLabel, t(key('lockNow')));
-      patchAttr(lockNowBtn, 'title', t(key('lockNowTip')));
-      patchAttr(lockNowBtn, 'hidden', !vaultSecurity.enabled || vaultLocked || supported === false);
-      patchAttr(lockNowBtn, 'disabled', !canOperateVault);
-
-      // Unlock Notice
-      patchAttr(unlockBox, 'hidden', !riskAccepted || supported !== true || !vaultLocked);
-      patchText(unlockHintLabel, t(key('vaultLockedHint')));
-      patchText(forgotToggleBtn, t(key('forgotPwdToggle')));
-      patchAttr(unlockInput, 'placeholder', t(key('unlockPlaceholder')));
-      patchAttr(unlockInput, 'disabled', !canOperateVault);
-      patchText(unlockSubmitBtn, t(key('unlockBtn')));
-      patchAttr(unlockSubmitBtn, 'disabled', !canOperateVault);
-      const showResetSection = forgotResetOpen && vaultLocked;
-      patchAttr(resetHintEl, 'hidden', !showResetSection);
-      patchAttr(resetActionsWrap, 'hidden', !showResetSection);
-      patchAttr(resetVaultBtn, 'hidden', !showResetSection);
-      patchText(resetHintEl, t(key('resetVaultHint')));
-      const armedVaultReset =
-        confirmTarget?.type === 'resetVault' && confirmTarget.key === 'vault';
-      patchText(resetVaultBtn, t(key(armedVaultReset ? 'resetVaultConfirm' : 'resetVaultBtn')));
-      patchAttr(resetVaultBtn, 'disabled', !canOperateVault);
-
-      // Passphrase Drawer (`SegmentedControl` for Change / Disable)
-      const showPwdDrawer = riskAccepted && pwdDrawerOpen && !vaultLocked && supported === true;
-      patchAttr(pwdForm, 'hidden', !showPwdDrawer);
-      if (showPwdDrawer) {
-        const isSetNew = !vaultSecurity.enabled;
-        const isDisableMode = !isSetNew && pwdManageMode === 'disable';
-        patchAttr(pwdModeSegment.el, 'hidden', isSetNew);
-        if (!isSetNew) {
-          pwdModeSegment.setProps({ modelValue: pwdManageMode, options: getPwdModeOptions() });
-        }
-
-        patchAttr(pwdCurrentInput, 'hidden', isSetNew);
-        patchAttr(pwdCurrentInput, 'placeholder', t(key('pwdCurrentPlaceholder')));
-        patchAttr(pwdCurrentInput, 'disabled', !canOperateVault);
-
-        patchAttr(pwdNewInput, 'hidden', isDisableMode);
-        patchAttr(pwdNewInput, 'placeholder', t(key('pwdNewPlaceholder')));
-        patchAttr(pwdNewInput, 'disabled', !canOperateVault);
-
-        patchAttr(pwdConfirmInput, 'hidden', isDisableMode);
-        patchAttr(pwdConfirmInput, 'placeholder', t(key('pwdConfirmPlaceholder')));
-        patchAttr(pwdConfirmInput, 'disabled', !canOperateVault);
-
-        patchText(
-          pwdSubmitBtn,
-          t(key(isSetNew ? 'pwdEnableSubmit' : isDisableMode ? 'pwdDisableSubmit' : 'pwdChangeSubmit'))
-        );
-        patchClasses(pwdSubmitBtn, {
-          'btn-primary': !isDisableMode,
-          'btn-secondary': isDisableMode,
-          'btn-danger-confirm': isDisableMode,
-        });
-        patchAttr(pwdSubmitBtn, 'disabled', !canOperateVault);
-        patchText(pwdHint, t(key(isSetNew ? 'pwdSetHint' : 'pwdManageHint')));
-      }
-
-      refreshIntervalSelect.setProps({
-        modelValue: refreshMinutes,
-        options: getAccountRefreshOptions(),
-      });
-      patchAttr(refreshIntervalSelect.refs.triggerBtn, 'aria-label', t(key('refreshFreqAria')));
-      patchAttr(refreshIntervalSelect.refs.triggerBtn, 'title', t(key('refreshFreqAria')));
-      patchAttr(refreshIntervalSelect.el, 'hidden', supported === false);
-
-      patchAttr(reload, 'title', t(key('reload')));
-      patchAttr(reload, 'aria-label', t(key('reload')));
-      patchAttr(reload, 'disabled', Boolean(operation));
-      patchClasses(reload, { 'is-spinning': operation === 'list' });
-
-      patchAttr(form, 'hidden', !riskAccepted || !importOpen || vaultLocked || supported === false);
-      patchAttr(credential, 'placeholder', t(key('credentialPlaceholder')));
-      patchAttr(credential, 'disabled', !canWrite);
-      patchText(save, t(key('save')));
-      patchAttr(save, 'disabled', !canWrite);
-      patchText(importHint, t(key('importHint')));
-
-      const loginStatusKeys = {
-        waiting: 'loginWaiting',
-        exchanging: 'loginFinishing',
-        saving: 'loginFinishing',
-        success: 'loginSuccess',
-        cancelled: 'loginCancelled',
-        expired: 'loginExpired',
-      };
-      const hasLoginSession = Boolean(loginSession?.status);
-      const loginIsError =
-        loginSession?.status === 'error' ||
-        loginSession?.status === 'expired' ||
-        loginSession?.error === 'loginDenied';
-      const loginMessageKey =
-        loginSession?.status === 'error'
-          ? errors.has(loginSession.error)
-            ? loginSession.error
-            : 'loginExchangeFailed'
-          : loginSession?.error === 'loginDenied'
-            ? 'loginDenied'
-            : loginStatusKeys[loginSession?.status] || '';
-      patchText(loginMessage, loginMessageKey ? t(key(loginMessageKey)) : '');
-      patchAttr(loginMessage, 'hidden', !loginMessageKey);
-
-      const authUrl =
-        loginSession?.status === 'waiting' &&
-        loginSession.url?.startsWith('https://accounts.google.com/o/oauth2/v2/auth?')
-          ? loginSession.url
-          : '';
-      patchText(loginLink, t(key('openLoginPage')));
-      patchAttr(loginLink, 'href', authUrl || null);
-      patchAttr(loginLink, 'hidden', !authUrl);
-      patchAttr(loginLinkWrap, 'hidden', !authUrl);
-      patchClasses(loginStrip, { 'is-restart': !loginIsError });
-      patchAttr(loginStrip, 'hidden', !hasLoginSession || !loginMessageKey);
-
-      const failedSwitch =
-        switchState?.state === 'failed' && errors.has(switchState.error) ? switchState.error : '';
-      const message =
-        status ||
-        failedSwitch ||
-        (operation === 'switch'
-          ? 'switching'
-          : operation === 'save' || operation === 'capture'
-            ? 'verifying'
-            : '');
-      const isFeedbackError = Boolean(errors.has(message));
-      const isFeedbackOk = okToastKeys.has(message);
-      patchText(feedback, message ? t(key(message)) : '');
-      patchAttr(feedback, 'title', message ? t(key(message)) : null);
-      patchClasses(feedback, {
-        'is-error': isFeedbackError,
-        'is-ok': isFeedbackOk,
-      });
-      patchAttr(feedback, 'hidden', !message);
-
-      const waiting =
-        Boolean(selectedEmail) &&
-        activeEmail !== selectedEmail &&
-        switchState?.state === 'written' &&
-        status !== 'restarting';
-      patchText(pendingDesc, waiting ? t(key('pending'), { email: selectedEmail }) : '');
-      patchAttr(pending, 'hidden', !waiting);
-
-      const backupEntries = riskAccepted
-        ? accounts
-            .filter((addr) => addr && addr !== activeEmail)
-            .map((addr) => ({ email: addr, isActive: false, isSaved: true }))
-        : [];
-      patchAttr(backupCardsHost, 'hidden', backupEntries.length === 0);
-      patchKeyedList(backupCardsHost, backupEntries, {
-        keyFn: (entry) => entry.email,
-        sigFn: (entry) =>
-          JSON.stringify([
-            locale,
-            selectedEmail,
-            switchState?.state || '',
-            canWrite,
-            confirmTarget?.key === entry.email ? confirmTarget.type : '',
-            savedQuotas.get(entry.email),
-            quotaVisibleLoading.has(entry.email),
-            quotaErrors.get(entry.email),
-          ]),
-        createRow: createAccountCardDom,
-        updateRow: (row, entry) => updateAccountCardDom(row, entry, cardCtx),
-      });
-
-      const showEmpty = !activeEmail && (!riskAccepted || backupEntries.length === 0);
-      patchText(
-        emptyTextEl,
-        t(
-          key(
-            supported === null && !activeEmail
-              ? 'loading'
-              : account?.status === 'signedOut'
-                ? 'signedOut'
-                : 'empty'
-          )
-        )
-      );
-      patchAttr(emptyPanel, 'hidden', !showEmpty);
-
-      props.onLayoutChange?.();
-    }
-
-    async function dispatchAccountPost(action, fields) {
-      let res = await callSidecarApi('/api/accounts/update', {
-        method: 'POST',
-        body: {
-          action,
-          ...fields,
-          ...(actionNonce ? { actionNonce } : {}),
-        },
-        cdpTimeoutMs: 40000,
-      });
-      if (res?.actionNonce) {
-        actionNonce = res.actionNonce;
-      }
-      if (res?.error === 'invalidActionNonce' && actionNonce) {
-        res = await callSidecarApi('/api/accounts/update', {
-          method: 'POST',
-          body: {
-            action,
-            ...fields,
-            actionNonce,
-          },
-          cdpTimeoutMs: 40000,
-        });
-        if (res?.actionNonce) {
-          actionNonce = res.actionNonce;
-        }
-      }
-      return res;
-    }
-
-    async function request(action, fields = {}) {
-      if (action !== 'list' && !draftRiskAccepted) return;
-      if (action === 'quota') return refreshQuota(fields.email, Boolean(fields.manual));
-      if (operation) return;
-      operation = action;
-      if (action === 'loginStart' || action === 'loginCancel') {
-        clearTimeout(loginTimer);
-        loginGeneration += 1;
-      }
-      setTransientStatus('');
-      render();
-      try {
-        const result =
-          action === 'list'
-            ? await callSidecarApi('/api/accounts')
-            : await dispatchAccountPost(action, fields);
-        if (disposed) return;
-        if (typeof result?.actionNonce === 'string' && result.actionNonce) {
-          actionNonce = result.actionNonce;
-        }
-        if (result?.quotaHistory && typeof result.quotaHistory === 'object') {
-          quotaHistory = { ...quotaHistory, ...result.quotaHistory };
-        }
-        if (result?.error) {
-          if (result.error === 'unsupported') supported = false;
-          if (result.error === 'vaultLocked') {
-            vaultSecurity = { enabled: true, unlocked: false };
-            syncWarmCache();
-          }
-          setTransientStatus(errors.has(result.error) ? result.error : 'storeFailed', 3600);
-          return;
-        }
-        if (action === 'loginStart' || action === 'loginCancel') {
-          applyLogin(result.login);
-          if (result.login?.status === 'success') loginRefreshEmail = result.login.email;
-          return;
-        }
-        supported = result?.supported === true;
-        riskLockedFromServer = Boolean(result?.riskLocked);
-        accounts = result?.accounts || [];
-        selectedEmail = result?.selectedEmail || '';
-        switchState = result?.switchState || null;
-        if (result?.security) {
-          vaultSecurity = {
-            enabled: Boolean(result.security.enabled),
-            unlocked: result.security.unlocked !== false,
-          };
-        } else {
-          vaultSecurity = { enabled: false, unlocked: true };
-        }
-        if (result.login) applyLogin(result.login);
-        if (action === 'resetVault') {
-          savedQuotas.clear();
-          quotaErrors.clear();
-        }
-        for (const [addr, snapshot] of Object.entries(result?.quotas || {})) {
-          savedQuotas.set(addr, snapshot);
-        }
-        syncWarmCache();
-        if (action !== 'switch' && draftRiskAccepted && !riskLockedFromServer && !isVaultLocked()) {
-          void refreshSavedQuotas();
-        }
-        if (action === 'save' || action === 'capture') {
-          importOpen = false;
-          setTransientStatus('saved', 2600);
-        } else if (action === 'remove') {
-          savedQuotas.delete(fields.email);
-          quotaErrors.delete(fields.email);
-          syncWarmCache();
-          setTransientStatus('removed', 2600);
-        } else if (action === 'switch') {
-          setTransientStatus(result.restarting ? 'restarting' : 'switchStartFailed');
-        } else if (action === 'setPassword') {
-          pwdDrawerOpen = false;
-          setTransientStatus('pwdEnabledToast', 2600);
-        } else if (action === 'changePassword') {
-          pwdDrawerOpen = false;
-          setTransientStatus('pwdChangedToast', 2600);
-        } else if (action === 'disablePassword') {
-          pwdDrawerOpen = false;
-          setTransientStatus('pwdDisabledToast', 2600);
-        } else if (action === 'unlockVault') {
-          forgotResetOpen = false;
-          quotaErrors.clear();
-          setTransientStatus('vaultUnlockedToast', 2200);
-        } else if (action === 'lockVault') {
-          pwdDrawerOpen = false;
-          importOpen = false;
-          setTransientStatus('vaultLockedToast', 2200);
-        } else if (action === 'resetVault') {
-          forgotResetOpen = false;
-          setTransientStatus('vaultResetToast', 2600);
-        }
-      } catch {
-        setTransientStatus('storeFailed', 3200);
-      } finally {
-        operation = '';
-        if (!disposed) {
-          render();
-          if (loginRefreshEmail) {
-            const email = loginRefreshEmail;
-            loginRefreshEmail = '';
-            void refreshLoginAccount(email);
-          }
-        }
-      }
-    }
-
-    async function refreshLoginAccount(email) {
-      if (disposed || !email) return;
-      if (operation) {
-        loginRefreshEmail = email;
-        return;
-      }
-      await request('list');
-      if (!disposed && draftRiskAccepted && !isVaultLocked() && email !== resolveActiveEmail()) {
-        void refreshQuota(email, false);
-      }
-    }
-
-    function applyLogin(session) {
-      loginSession = session;
-      clearTimeout(loginTimer);
-      if (['waiting', 'exchanging', 'saving'].includes(session?.status)) {
-        loginTimer = setTimeout(() => pollLogin(session.id, loginGeneration), 1000);
-      }
-    }
-
-    async function pollLogin(id, generation) {
-      try {
-        const result = await callSidecarApi('/api/accounts/update', {
-          method: 'POST',
-          body: { action: 'loginStatus', id, ...(actionNonce ? { actionNonce } : {}) },
-          cdpTimeoutMs: 10000,
-        });
-        if (disposed || generation !== loginGeneration) return;
-        if (typeof result?.actionNonce === 'string' && result.actionNonce) {
-          actionNonce = result.actionNonce;
-        }
-        if (result.error) throw new Error(result.error);
-        applyLogin(result.login);
-        if (loginSession?.status === 'success') await refreshLoginAccount(loginSession.email);
-      } catch {
-        if (disposed || generation !== loginGeneration) return;
-        loginSession = { id, status: 'error', error: 'loginStartFailed' };
-      }
-      if (!disposed) render();
-    }
-
-    async function refreshSavedQuotas() {
-      if (refreshingSavedQuotas || !draftRiskAccepted || isVaultLocked()) return;
-      refreshingSavedQuotas = true;
-      try {
-        const activeEmail = resolveActiveEmail();
-        const ttlMs = refreshMinutes * 60_000;
-        const staleTargets = accounts.filter((addr) => {
-          if (!addr || addr === activeEmail) return false;
-          const cached = savedQuotas.get(addr);
-          if (needsLegacyUltraTierRefresh(cached)) return true;
-          return Date.now() - (cached?.fetchedAt || 0) >= ttlMs;
-        });
-        const BATCH_SIZE = 3;
-        for (let i = 0; i < staleTargets.length; i += BATCH_SIZE) {
-          if (disposed || operation === 'switch' || !draftRiskAccepted || isVaultLocked()) break;
-          const batch = staleTargets.slice(i, i + BATCH_SIZE);
-          await Promise.all(batch.map((addr) => refreshQuota(addr, false)));
-        }
-      } finally {
-        refreshingSavedQuotas = false;
-      }
-    }
-
-    async function refreshQuota(addr, manual = false) {
-      const activeEmail = resolveActiveEmail();
-      if (
-        !addr ||
-        addr === activeEmail ||
-        !draftRiskAccepted ||
-        isVaultLocked() ||
-        quotaInFlight.has(addr) ||
-        disposed
-      ) {
-        return;
-      }
-      const hasCachedPools = Boolean(savedQuotas.get(addr)?.pools?.length);
-      const showSpinner = manual || !hasCachedPools;
-      quotaInFlight.add(addr);
-      if (showSpinner) quotaVisibleLoading.add(addr);
-      quotaErrors.delete(addr);
-      if (showSpinner || quotaErrors.size > 0) render();
-      try {
-        const result = await callSidecarApi('/api/accounts/update', {
-          method: 'POST',
-          body: { action: 'quota', email: addr, ...(actionNonce ? { actionNonce } : {}) },
-          cdpTimeoutMs: 40000,
-        });
-        if (typeof result?.actionNonce === 'string' && result.actionNonce) {
-          actionNonce = result.actionNonce;
-        }
-        if (result?.error === 'vaultLocked') {
-          vaultSecurity = { enabled: true, unlocked: false };
-          syncWarmCache();
-          return;
-        }
-        if (result?.error) {
-          if (manual || !hasCachedPools) {
-            quotaErrors.set(addr, errors.has(result.error) ? result.error : 'quotaUnavailable');
-          }
-        } else {
-          const prev = savedQuotas.get(addr) || {};
-          const nextTierId = result.tierId || prev.tierId || '';
-          const nextTierName = result.tierName || prev.tierName || '';
-          const nextTierMult = result.tierMultiplier || prev.tierMultiplier || '';
-          const fetchedAt = result.fetchedAt || Date.now();
-          savedQuotas.set(addr, {
-            pools: result.pools,
-            fetchedAt,
-            ...(nextTierId ? { tierId: nextTierId } : {}),
-            ...(nextTierName ? { tierName: nextTierName } : {}),
-            ...(nextTierMult ? { tierMultiplier: nextTierMult } : {}),
-          });
-          syncWarmCache();
-        }
-      } catch {
-        if (manual || !hasCachedPools) {
-          quotaErrors.set(addr, 'quotaUnavailable');
-        }
-      } finally {
-        quotaInFlight.delete(addr);
-        quotaVisibleLoading.delete(addr);
-        if (!disposed) render();
-      }
-    }
-
-    function submitUnlock(event) {
-      event.preventDefault();
-      if (operation) return;
-      const pwd = unlockInput.value;
-      unlockInput.value = '';
-      if (!isValidVaultPassphrase(pwd)) {
-        setTransientStatus('wrongPassword', 3000);
-        render();
-        return;
-      }
-      void request('unlockVault', { password: pwd });
-    }
-
-    function submitPasswordDrawer(event) {
-      event.preventDefault();
-      if (operation) return;
-      const curPwd = pwdCurrentInput.value;
-      const nextPwd = pwdNewInput.value;
-      const confirmPwd = pwdConfirmInput.value;
-      clearPasswordInputs();
-
-      if (!vaultSecurity.enabled) {
-        if (!isValidVaultPassphrase(nextPwd)) {
-          setTransientStatus('invalidPassword', 3200);
-          render();
-          return;
-        }
-        if (nextPwd !== confirmPwd) {
-          setTransientStatus('passwordMismatch', 3200);
-          render();
-          return;
-        }
-        void request('setPassword', { newPassword: nextPwd });
-        return;
-      }
-
-      if (!isValidVaultPassphrase(curPwd)) {
-        setTransientStatus('wrongPassword', 3000);
-        render();
-        return;
-      }
-      if (pwdManageMode === 'disable') {
-        void request('disablePassword', { currentPassword: curPwd });
-        return;
-      }
-      if (!isValidVaultPassphrase(nextPwd)) {
-        setTransientStatus('invalidPassword', 3200);
-        render();
-        return;
-      }
-      if (nextPwd !== confirmPwd) {
-        setTransientStatus('passwordMismatch', 3200);
-        render();
-        return;
-      }
-      void request('changePassword', { currentPassword: curPwd, newPassword: nextPwd });
-    }
-
-    function importCredential(event) {
-      event.preventDefault();
-      if (operation) return;
-      const input = credential.value;
-      credential.value = '';
-      void request('save', { credential: input });
-    }
-
-    function renderAccount(value, quotaData, settingsData) {
-      const nextRefreshMins =
-        settingsData?.accountQuotaRefreshMinutes !== undefined
-          ? normalizeAccountQuotaRefreshMinutes(settingsData.accountQuotaRefreshMinutes)
-          : refreshMinutes;
-      const nextRiskAccepted =
-        acceptingRisk || settingsData?.accountSwitchRiskAccepted === undefined
-          ? draftRiskAccepted
-          : Boolean(settingsData.accountSwitchRiskAccepted);
-      if (
-        account === value &&
-        quotas === quotaData &&
-        refreshMinutes === nextRefreshMins &&
-        draftRiskAccepted === nextRiskAccepted
-      ) {
-        return;
-      }
-      const becameRiskUnlocked = !draftRiskAccepted && nextRiskAccepted;
-      account = value;
-      quotas = quotaData;
-      refreshMinutes = nextRefreshMins;
-      draftRiskAccepted = nextRiskAccepted;
-      render();
-      if (becameRiskUnlocked && riskLockedFromServer && !operation) {
-        void request('list');
-      }
-    }
-
-    const quotaScheduleTimer = setInterval(() => {
-      if (!disposed && draftRiskAccepted && accounts.length > 0 && !operation && !isVaultLocked()) {
-        void refreshSavedQuotas();
-      }
-    }, 60_000);
-    quotaScheduleTimer.unref?.();
-
-    const root = h('div', { className: 'settings-tab-stack settings-account-root' }, [
-      quotaTrendCard.el,
-      activeCardHost,
-      emptyPanel,
-      riskStage,
-    ]);
-    render();
-    onCleanup(() => {
-      disposed = true;
-      clearTimeout(loginTimer);
-      clearInterval(quotaScheduleTimer);
-      if (statusClearTimer) clearTimeout(statusClearTimer);
-      if (confirmClearTimer) clearTimeout(confirmClearTimer);
-      refreshIntervalSelect.destroy();
-      pwdModeSegment.destroy();
-      quotaTrendCard.destroy();
-      loginGeneration += 1;
-      credential.value = '';
-      clearPasswordInputs();
-    });
-    return {
-      el: root,
-      refs: {
-        renderAccount,
-        refreshLabels: () => {
-          quotaTrendCard.refs.refreshLabels();
-          render();
-        },
-        preload: () => (supported === null ? request('list') : Promise.resolve()),
-        load: () =>
-          supported === null || (draftRiskAccepted && riskLockedFromServer)
-            ? request('list')
-            : draftRiskAccepted
-              ? refreshSavedQuotas()
-              : Promise.resolve(),
-      },
-    };
-  },
-});
-return { SettingsAccountTab };
-})();
-
 // --- src/views/settings/SettingsOtherTab.js ---
 const { SettingsOtherTab } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Preferences Tab 3: `SettingsOtherTab.js` ("其他").
- * Houses Model Identifier Formatting, Per-Model Context Windows,
- * Local Trajectory Cache Rebuild, and Two-Step Factory Preference Reset.
+ * Houses Model Identifier Formatting, Quota Reservation Log,
+ * Local Trajectory Cache Rebuild, JSON Backup/Import, and Factory Preference Reset.
  */
 
 
@@ -35550,23 +29748,11 @@ function getOrchestratorIdDisplayOptions() {
 
 const SettingsOtherTab = defineComponent({
   name: 'SettingsOtherTab',
-  setup({ onCleanup, getProps }) {
+  setup({ onCleanup }) {
     let draftModelDisplayMode = 'short';
     let draftOrchestratorIdMode = 'compact';
     let draftExperimentalQuotaReservation = true;
-    let draftContextRiskAccepted = false;
-    let acceptingContextRisk = false;
-    let draftContextMainEnabled = true;
-    let draftContextSwarmEnabled = false;
-    let savingContextScope = false;
     let latestSettings = null;
-    let latestWindowBridge = null;
-    let latestCloudCodeProxy = null;
-    let latestHostPlatform = 'win32';
-    let contextWindowModels = [];
-    let contextModelId = '';
-    let savingContextWindow = false;
-    let contextFeedback = '';
     let modelTimer = null;
     let expTimer = null;
     let maintTimer = null;
@@ -35634,7 +29820,6 @@ const SettingsOtherTab = defineComponent({
       }
     }
 
-    // --- Card 1: 模型标识显示 ---
     const modelCardTitleEl = h('span', { text: t('settings.oth.modelTitle') });
     const modelFormatLabelEl = h('span', {
       className: 'form-label',
@@ -35698,7 +29883,6 @@ const SettingsOtherTab = defineComponent({
       h('div', { className: 'form-row' }, [orchFormatLabelEl, orchestratorIdSelect.el]),
     ]);
 
-    // --- Card 2: 试验性功能 ---
     const expTitleEl = h('span', { text: t('settings.oth.expTitle') });
     const quotaReserveLabelEl = h('span', {
       className: 'settings-action-title',
@@ -35776,7 +29960,7 @@ const SettingsOtherTab = defineComponent({
       },
     });
 
-    const experimentalPanel = h('section', { className: 'panel', hidden: true }, [
+    const experimentalPanel = h('section', { className: 'panel' }, [
       h('div', { className: 'panel-header' }, [
         h('span', { className: 'panel-title' }, [
           createSvgIcon('pulse', { size: 13 }),
@@ -35803,316 +29987,6 @@ const SettingsOtherTab = defineComponent({
       ]),
     ]);
 
-    // --- Card 2: 按模型设置上下文窗口 ---
-    const baselineTitleEl = h('span', { text: t('settings.oth.baselineTitle') });
-    const ctxModelLabel = h('span', { className: 'form-label' });
-    const ctxWindowLabel = h('span', { className: 'form-label' });
-    const ctxHint = h('span', { className: 'settings-hint-text' });
-    const ctxStatus = h('span', {
-      className: 'text-muted settings-panel-status',
-      role: 'status',
-    });
-    const ctxModelSelect = CustomSelect({
-      className: 'settings-context-model',
-      searchable: true,
-      searchThreshold: 8,
-      options: [],
-      onUpdateModelValue: (id) => {
-        if (!draftContextRiskAccepted || savingContextWindow) return;
-        contextModelId = id;
-        contextFeedback = '';
-        renderContextWindows();
-      },
-    });
-    const ctxWindowSelect = CustomSelect({
-      options: [],
-      onUpdateModelValue: async (value) => {
-        if (!draftContextRiskAccepted || savingContextWindow || !contextModelId) return;
-        savingContextWindow = true;
-        contextFeedback = 'settings.saving';
-        renderContextWindows();
-        try {
-          const modelContextWindows = await saveModelContextWindow(contextModelId, value || null);
-          latestSettings = { ...latestSettings, modelContextWindows };
-          contextFeedback = 'settings.saved';
-        } catch {
-          contextFeedback = 'settings.saveFailed';
-        } finally {
-          savingContextWindow = false;
-          renderContextWindows();
-        }
-      },
-    });
-    const ctxBridgeNotice = BridgeStatusNotice({ contextMode: true });
-    const ctxMainLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.oth.ctxMainLabel'),
-    });
-    const ctxMainToggle = ToggleSwitch({
-      modelValue: 'on',
-      ariaLabelKey: 'settings.oth.ctxMainLabel',
-      preset: 'enable',
-      onUpdateModelValue: async (val) => {
-        if (!draftContextRiskAccepted || savingContextScope) return;
-        const nextEnabled = val === 'on';
-        const prevEnabled = draftContextMainEnabled;
-        savingContextScope = true;
-        draftContextMainEnabled = nextEnabled;
-        latestSettings = { ...(latestSettings || {}), contextWindowMainEnabled: nextEnabled };
-        contextFeedback = 'settings.saving';
-        renderContextWindows();
-        try {
-          await saveSettingsPatch({ contextWindowMainEnabled: nextEnabled });
-          contextFeedback = 'settings.saved';
-        } catch {
-          draftContextMainEnabled = prevEnabled;
-          latestSettings = { ...(latestSettings || {}), contextWindowMainEnabled: prevEnabled };
-          contextFeedback = 'settings.saveFailed';
-        } finally {
-          savingContextScope = false;
-          renderContextWindows();
-        }
-      },
-    });
-    const ctxSwarmLabelEl = h('span', {
-      className: 'form-label',
-      text: t('settings.oth.ctxSwarmLabel'),
-    });
-    const ctxSwarmToggle = ToggleSwitch({
-      modelValue: 'off',
-      ariaLabelKey: 'settings.oth.ctxSwarmLabel',
-      preset: 'enable',
-      onUpdateModelValue: async (val) => {
-        if (!draftContextRiskAccepted || savingContextScope) return;
-        const nextEnabled = val === 'on';
-        const prevEnabled = draftContextSwarmEnabled;
-        savingContextScope = true;
-        draftContextSwarmEnabled = nextEnabled;
-        latestSettings = { ...(latestSettings || {}), contextWindowSwarmEnabled: nextEnabled };
-        contextFeedback = 'settings.saving';
-        renderContextWindows();
-        try {
-          await saveSettingsPatch({ contextWindowSwarmEnabled: nextEnabled });
-          contextFeedback = 'settings.saved';
-        } catch {
-          draftContextSwarmEnabled = prevEnabled;
-          latestSettings = { ...(latestSettings || {}), contextWindowSwarmEnabled: prevEnabled };
-          contextFeedback = 'settings.saveFailed';
-        } finally {
-          savingContextScope = false;
-          renderContextWindows();
-        }
-      },
-    });
-    const ctxMainRow = h('div', { className: 'form-row' }, [ctxMainLabelEl, ctxMainToggle.el]);
-    const ctxSwarmRow = h('div', { className: 'form-row' }, [ctxSwarmLabelEl, ctxSwarmToggle.el]);
-    const ctxSyncStatusEl = h('span', {
-      className: 'settings-hint-text ctx-sync-status is-error',
-      hidden: true,
-    });
-    const ctxModelRow = h('div', { className: 'form-row' }, [ctxModelLabel, ctxModelSelect.el]);
-    const ctxWindowRow = h('div', { className: 'form-row' }, [ctxWindowLabel, ctxWindowSelect.el]);
-    const ctxControlsBody = h('div', { className: 'ctx-controls-body is-locked' }, [
-      ctxBridgeNotice.el,
-      ctxMainRow,
-      ctxSwarmRow,
-      ctxSyncStatusEl,
-      ctxModelRow,
-      ctxWindowRow,
-      h('div', { className: 'form-row' }, [ctxHint]),
-    ]);
-
-    const ctxRiskTitleEl = h('strong', {
-      className: 'ctx-risk-title',
-      text: t('settings.oth.ctxRiskTitle'),
-    });
-    const ctxRiskBodyEl = h('p', {
-      className: 'ctx-risk-desc',
-      text: t('settings.oth.ctxRiskBody'),
-    });
-    const ctxRiskAcceptBtnText = h('span', { text: t('settings.oth.ctxRiskAcceptBtn') });
-    const ctxRiskAcceptBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-secondary btn-danger-confirm ctx-risk-accept-btn',
-        onClick: async () => {
-          if (acceptingContextRisk || draftContextRiskAccepted) return;
-          acceptingContextRisk = true;
-          draftContextRiskAccepted = true;
-          latestSettings = { ...(latestSettings || {}), contextWindowRiskAccepted: true };
-          contextFeedback = 'settings.saving';
-          renderContextWindows();
-          try {
-            await saveSettingsPatch({ contextWindowRiskAccepted: true });
-            contextFeedback = 'settings.saved';
-          } catch {
-            draftContextRiskAccepted = false;
-            latestSettings = { ...(latestSettings || {}), contextWindowRiskAccepted: false };
-            contextFeedback = 'settings.saveFailed';
-          } finally {
-            acceptingContextRisk = false;
-            renderContextWindows();
-          }
-        },
-      },
-      [createSvgIcon('warning', { size: 12 }), ctxRiskAcceptBtnText]
-    );
-    const ctxRiskMask = h(
-      'div',
-      {
-        className: 'ctx-risk-mask',
-        role: 'region',
-        'aria-label': t('settings.oth.ctxRiskTitle'),
-      },
-      [
-        h('div', { className: 'ctx-risk-head' }, [
-          createSvgIcon('warning', { size: 14, className: 'ctx-risk-icon' }),
-          ctxRiskTitleEl,
-        ]),
-        ctxRiskBodyEl,
-        ctxRiskAcceptBtn,
-      ]
-    );
-    const ctxRiskStage = h('div', { className: 'ctx-risk-stage' }, [ctxControlsBody, ctxRiskMask]);
-
-    function renderContextWindows() {
-      const unlocked = Boolean(draftContextRiskAccepted);
-      if (!unlocked) {
-        ctxModelSelect.close();
-        ctxWindowSelect.close();
-      }
-      patchClasses(ctxControlsBody, { 'is-locked': !unlocked });
-      patchAttr(ctxControlsBody, 'inert', !unlocked);
-      patchAttr(ctxControlsBody, 'aria-hidden', unlocked ? null : 'true');
-      patchAttr(ctxRiskMask, 'hidden', unlocked);
-      patchAttr(ctxRiskMask, 'aria-label', t('settings.oth.ctxRiskTitle'));
-      patchText(ctxRiskTitleEl, t('settings.oth.ctxRiskTitle'));
-      patchText(ctxRiskBodyEl, t('settings.oth.ctxRiskBody'));
-      patchText(ctxRiskAcceptBtnText, t('settings.oth.ctxRiskAcceptBtn'));
-      patchAttr(ctxRiskAcceptBtn, 'disabled', acceptingContextRisk);
-
-      const saved = latestSettings?.modelContextWindows || {};
-      const wbState = String(latestWindowBridge?.state || '').trim();
-      const isBridgeMissing = wbState === 'no_devtools_port' || wbState === 'cdp_unreachable';
-      const proxyState = String(latestCloudCodeProxy?.state || 'disabled');
-      const isProxyActive = Boolean(latestCloudCodeProxy?.active && proxyState === 'active');
-
-      patchText(ctxMainLabelEl, t('settings.oth.ctxMainLabel'));
-      ctxMainToggle.setProps({
-        modelValue: draftContextMainEnabled ? 'on' : 'off',
-      });
-      patchText(ctxSwarmLabelEl, t('settings.oth.ctxSwarmLabel'));
-      ctxSwarmToggle.setProps({
-        modelValue: draftContextSwarmEnabled ? 'on' : 'off',
-      });
-
-      const syncErrorText =
-        draftContextSwarmEnabled && proxyState === 'error' && latestCloudCodeProxy?.error
-          ? t('settings.oth.ctxSwarmError', { error: latestCloudCodeProxy.error })
-          : '';
-      patchAttr(ctxSyncStatusEl, 'hidden', !syncErrorText);
-      patchText(ctxSyncStatusEl, syncErrorText);
-
-      ctxBridgeNotice.refs.update({
-        visible: unlocked && draftContextMainEnabled,
-        windowBridge: latestWindowBridge,
-        hostPlatform: latestHostPlatform,
-      });
-      const models = new Map(contextWindowModels.map((model) => [model.id, model]));
-      const knownIds = new Set(contextWindowModels.flatMap(({ id, members = [] }) => [id, ...members]));
-      for (const id of Object.keys(saved)) {
-        if (!knownIds.has(id)) models.set(id, { id, label: id.replace(/^model:/, ''), options: [] });
-      }
-      if (!models.has(contextModelId)) contextModelId = '';
-      const mixed = '\u0000mixed';
-      const getSelection = ({ id, members = [] }) => {
-        const legacy = new Set(members.map((member) => saved[member]).filter(Boolean));
-        return saved[id] || (legacy.size > 1 ? mixed : legacy.values().next().value) || '';
-      };
-      const formatLimit = (value) => /^\d+$/.test(value) ? t('settings.oth.ctxTokens', { count: Number(value).toLocaleString() }) : value;
-      const isAvailable = (model, value) => model.options.some(({ name }) => name === value) ||
-        (/^[1-9]\d*$/.test(value) && Number(value) <= model.capacity);
-      const current = models.get(contextModelId);
-      const options = current?.options || [];
-      const selected = current ? getSelection(current) : '';
-      const choices = [
-        { value: '', label: t('settings.oth.ctxDefault') },
-        ...options.map(({ name, expensive, tokens }) => ({
-          value: name,
-          label: tokens ? formatLimit(name) :
-            (expensive ? t('settings.oth.ctxExpensive', { name }) : name),
-        })),
-      ];
-      if (selected && !choices.some((item) => item.value === selected)) {
-        let label = t('settings.oth.ctxMixed');
-        if (selected !== mixed) {
-          const name = formatLimit(selected);
-          label = isAvailable(current, selected) ? name : t('settings.oth.ctxUnavailable', { name });
-        }
-        choices.push({ value: selected, label, disabled: true });
-      }
-      ctxModelSelect.setProps({
-        modelValue: contextModelId,
-        options: [
-          { value: '', label: t('settings.oth.ctxChooseModel') },
-          ...[...models.values()].map((model) => {
-            const value = getSelection(model);
-            let meta = t('settings.oth.ctxDefault');
-            if (value === mixed) meta = t('settings.oth.ctxMixed');
-            else if (value) {
-              const name = formatLimit(value);
-              if (!isAvailable(model, value)) meta = t('settings.oth.ctxUnavailable', { name });
-              else if (
-                isBridgeMissing &&
-                draftContextMainEnabled &&
-                !(draftContextSwarmEnabled && isProxyActive)
-              ) {
-                meta = t('settings.oth.ctxPendingBridge', { name });
-              }
-              else if (/^\d+$/.test(value) && model.reportedLimitTokens && Number(value) !== model.reportedLimitTokens) {
-                meta = t('settings.oth.ctxConfiguredReported', {
-                  name,
-                  reported: formatLimit(String(model.reportedLimitTokens)),
-                });
-              } else meta = t('settings.oth.ctxConfigured', { name });
-            }
-            else if (model.reportedLimitTokens) meta = t('settings.oth.ctxDefaultReported', { name: formatLimit(String(model.reportedLimitTokens)) });
-            return { value: model.id, label: model.label, meta };
-          }),
-        ],
-      });
-      ctxWindowSelect.setProps({ modelValue: selected, options: choices });
-      patchAttr(ctxModelSelect.refs.triggerBtn, 'disabled', !unlocked || savingContextWindow);
-      patchAttr(ctxWindowSelect.refs.triggerBtn, 'disabled', !unlocked || savingContextWindow || (!options.length && !selected));
-      patchAttr(ctxModelSelect.refs.triggerBtn, 'aria-label', t('settings.oth.ctxModel'));
-      patchAttr(ctxWindowSelect.refs.triggerBtn, 'aria-label', t('settings.oth.ctxBaselineLabel'));
-      patchAttr(ctxModelRow, 'hidden', !models.size);
-      patchAttr(ctxWindowRow, 'hidden', !contextModelId);
-      patchText(ctxModelLabel, t('settings.oth.ctxModel'));
-      patchText(ctxWindowLabel, t('settings.oth.ctxBaselineLabel'));
-      const hint = !models.size ? 'ctxNoModels' : selected === mixed ? 'ctxMixedHint' :
-        contextModelId && !options.length ? 'ctxNoOptions' : 'ctxBaselineHint';
-      const reported = current?.reportedLimitTokens;
-      patchText(ctxHint, [t(`settings.oth.${hint}`), reported &&
-        t('settings.oth.ctxReported', { name: formatLimit(String(reported)) })].filter(Boolean).join(' '));
-      patchText(ctxStatus, contextFeedback ? t(contextFeedback) : '');
-      getProps().onLayoutChange?.();
-    }
-
-    const baselinePanel = h('section', { className: 'panel' }, [
-      h('div', { className: 'panel-header settings-panel-header' }, [
-        h('span', { className: 'panel-title' }, [
-          createSvgIcon('layers', { size: 13 }),
-          baselineTitleEl,
-        ]),
-        ctxStatus,
-      ]),
-      ctxRiskStage,
-    ]);
-    renderContextWindows();
-
-    // --- Card 3: 缓存与重置 ---
     const maintTitleEl = h('span', { text: t('settings.oth.maintTitle') });
     const cacheLabelEl = h('span', {
       className: 'settings-action-title',
@@ -36283,7 +30157,7 @@ const SettingsOtherTab = defineComponent({
         onClick: async () => {
           const json = buildExportableSettingsJson(latestSettings || {});
           const res = await exportTextFileWithFeedback(
-            'antigravity-usage-monitor-settings.json',
+            'agy-pulse-settings.json',
             json,
             'application/json;charset=utf-8'
           );
@@ -36339,33 +30213,15 @@ const SettingsOtherTab = defineComponent({
       ]),
     ]);
 
-    const sessionMigrationCard = SessionMigrationCard({
-      onLayoutChange: () => {
-        getProps()?.onLayoutChange?.();
-      },
-    });
-
     const rootEl = h('div', { className: 'settings-tab-stack' }, [
       modelPanel,
       experimentalPanel,
-      baselinePanel,
       maintPanel,
-      sessionMigrationCard.el,
     ]);
 
-    function renderSettings(
-      settings,
-      models = contextWindowModels,
-      windowBridge = latestWindowBridge,
-      hostPlatform = latestHostPlatform,
-      cloudCodeProxy = latestCloudCodeProxy
-    ) {
+    function renderSettings(settings) {
       if (!settings) return;
       latestSettings = settings;
-      contextWindowModels = models;
-      if (windowBridge !== undefined) latestWindowBridge = windowBridge;
-      if (hostPlatform) latestHostPlatform = hostPlatform;
-      if (cloudCodeProxy !== undefined) latestCloudCodeProxy = cloudCodeProxy;
       draftModelDisplayMode = normalizeClientModelDisplayMode(
         settings.modelDisplayMode,
         settings.showUpstreamModel
@@ -36374,13 +30230,6 @@ const SettingsOtherTab = defineComponent({
       draftExperimentalQuotaReservation = normalizeClientExperimentalQuotaReservation(
         settings.experimentalQuotaReservation
       );
-      if (!acceptingContextRisk) {
-        draftContextRiskAccepted = Boolean(settings.contextWindowRiskAccepted);
-      }
-      if (!savingContextScope) {
-        draftContextMainEnabled = settings.contextWindowMainEnabled !== false;
-        draftContextSwarmEnabled = settings.contextWindowSwarmEnabled === true;
-      }
       stepModelSelect.setProps({
         modelValue: draftModelDisplayMode,
         options: getStepModelDisplayOptions(),
@@ -36392,8 +30241,6 @@ const SettingsOtherTab = defineComponent({
       quotaReserveToggle.setProps({
         modelValue: draftExperimentalQuotaReservation ? 'on' : 'off',
       });
-      renderContextWindows();
-      void sessionMigrationCard.refs.ensureLoaded();
     }
 
     function refreshLabels() {
@@ -36410,8 +30257,6 @@ const SettingsOtherTab = defineComponent({
       quotaReserveToggle.setProps({
         modelValue: draftExperimentalQuotaReservation ? 'on' : 'off',
       });
-      patchText(baselineTitleEl, t('settings.oth.baselineTitle'));
-      renderContextWindows();
       patchText(maintTitleEl, t('settings.oth.maintTitle'));
       patchText(backupLabelEl, t('settings.oth.backupLabel'));
       patchText(backupDescEl, t('settings.oth.backupDesc'));
@@ -36440,7 +30285,6 @@ const SettingsOtherTab = defineComponent({
         modelValue: draftOrchestratorIdMode,
         options: getOrchestratorIdDisplayOptions(),
       });
-      sessionMigrationCard.refs.refreshLabels();
     }
 
     onCleanup(() => {
@@ -36451,12 +30295,6 @@ const SettingsOtherTab = defineComponent({
       stepModelSelect.destroy();
       orchestratorIdSelect.destroy();
       quotaReserveToggle.destroy();
-      ctxBridgeNotice.destroy();
-      ctxMainToggle.destroy();
-      ctxSwarmToggle.destroy();
-      ctxModelSelect.destroy();
-      ctxWindowSelect.destroy();
-      sessionMigrationCard.destroy();
     });
 
     return {
@@ -36466,12 +30304,6 @@ const SettingsOtherTab = defineComponent({
         orchestratorIdSelect,
         quotaReserveToggle,
         exportReserveLogBtn,
-        ctxBridgeNotice,
-        ctxMainToggle,
-        ctxSwarmToggle,
-        ctxModelSelect,
-        ctxWindowSelect,
-        sessionMigrationCard,
         rebuildCacheBtn,
         resetAllBtn,
         exportJsonBtn,
@@ -36489,6 +30321,7 @@ return { SettingsOtherTab };
 
 // --- src/components/layout/TopSessionHeader.js ---
 const { TopSessionHeader } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Row 1 of the compact top bar:
  * Bespoke CustomSelect for session switching, SVG live status indicator,
@@ -36564,44 +30397,6 @@ const TopSessionHeader = defineComponent({
       },
     });
 
-    const updateBtnIcon = createSvgIcon('arrow-down', { size: 11 });
-    const updateBtnText = h('span', { text: t('header.hasUpdate') });
-    let isHeaderUpdating = false;
-    const updateBtn = h(
-      'button',
-      {
-        type: 'button',
-        className: 'update-badge-btn',
-        hidden: true,
-        'aria-label': t('header.ariaUpdate'),
-        onClick: async () => {
-          if (isHeaderUpdating) return;
-          isHeaderUpdating = true;
-          patchText(updateBtnText, t('header.upgrading'));
-          patchAttr(updateBtn, 'disabled', true);
-          try {
-            const res = await triggerPluginUpdate();
-            if (!res?.ok) {
-              uiStore.setState({ activeView: 'settings' });
-            }
-          } catch {
-            uiStore.setState({ activeView: 'settings' });
-          } finally {
-            isHeaderUpdating = false;
-            patchAttr(updateBtn, 'disabled', false);
-            const cs = telemetryStore.getState().telemetry?.cloudStatus;
-            patchText(
-              updateBtnText,
-              cs?.latestPluginVersion
-                ? t('header.upgradeToVer', { ver: cs.latestPluginVersion })
-                : t('header.hasUpdate')
-            );
-          }
-        },
-      },
-      [updateBtnIcon, updateBtnText]
-    );
-
     const sshBadge = h('span', {
       className: 'endpoint-ssh-badge',
       hidden: true,
@@ -36625,7 +30420,7 @@ const TopSessionHeader = defineComponent({
 
     const headerRowEl = h('div', { className: 'session-header' }, [
       h('div', { className: 'session-left' }, [convSelect.el]),
-      h('div', { className: 'session-right' }, [sshBadge, updateBtn, statusTag, refreshBtn]),
+      h('div', { className: 'session-right' }, [sshBadge, statusTag, refreshBtn]),
     ]);
 
     const headerEl = h('header', { className: 'top-session-stack' }, [headerRowEl]);
@@ -36706,7 +30501,6 @@ const TopSessionHeader = defineComponent({
       const telemetry = telSt.telemetry;
       if (!uiSt.monitorVisible) return;
 
-      patchAttr(updateBtn, 'aria-label', t('header.ariaUpdate'));
       patchAttr(refreshBtn, 'aria-label', t('header.ariaRefresh'));
 
       const ep = telemetry?.endpoint;
@@ -36794,22 +30588,6 @@ const TopSessionHeader = defineComponent({
 
       const hasSubagents = Boolean(actConv?.hasSubagents || (actConv?.subagentCount || 0) > 0);
       const aggregated = actConv?.aggregated;
-
-      const cloudStatus = telemetry?.cloudStatus;
-      const updateMode = normalizeClientUpdateMode(
-        telemetry?.settings?.pluginUpdateMode,
-        telemetry?.settings?.autoUpdatePlugin
-      );
-      const showUpdate = Boolean(cloudStatus?.updateAvailable) && updateMode !== 'off';
-      patchAttr(updateBtn, 'hidden', !showUpdate);
-      if (showUpdate && !isHeaderUpdating) {
-        patchText(
-          updateBtnText,
-          cloudStatus?.latestPluginVersion
-            ? t('header.upgradeToVer', { ver: cloudStatus.latestPluginVersion })
-            : t('header.hasUpdate')
-        );
-      }
 
       const isSyncing = telSt.syncState === 'syncing';
       const isSynced = telSt.syncState === 'synced';
@@ -40598,20 +34376,18 @@ return { mergeSelectedAgentUnits, StepsDetailView };
 
 // --- src/views/SettingsView.js ---
 const { SHOW_ACCOUNT_TAB, SettingsView } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview View 4: Modular preferences ("常规" / "结构" / "账号" / "其他").
- * Orchestrates the four preference tabs
- * with top sub-navigation and a shared `CustomScrollbar` viewport.
+ * @fileoverview View 4: Modular preferences ("General" / "Structure" / "Other").
  */
 
 
-const SHOW_ACCOUNT_TAB = true;
+const SHOW_ACCOUNT_TAB = false;
 
 function getSettingsSubTabOptions() {
   return [
     { value: 'general', label: t('settings.subTab.general') },
     { value: 'structure', label: t('settings.subTab.structure') },
-    ...(SHOW_ACCOUNT_TAB ? [{ value: 'account', label: t('settings.subTab.account') }] : []),
     { value: 'other', label: t('settings.subTab.other') },
   ];
 }
@@ -40641,53 +34417,31 @@ const SettingsView = defineComponent({
 
     const generalTab = SettingsGeneralTab({ onLayoutChange: refreshScroll });
     const structureTab = SettingsStructureTab({ onLayoutChange: refreshScroll });
-    const accountTab = SettingsAccountTab({ onLayoutChange: refreshScroll });
     const otherTab = SettingsOtherTab({ onLayoutChange: refreshScroll });
 
-    let showingAccount = false;
-    let preloadedAccountOnce = false;
-    function applyActiveSubTab(subTab, activeView) {
-      const target =
-        subTab === 'structure' ||
-        subTab === 'other' ||
-        (accountTab && subTab === 'account')
-          ? subTab
-          : 'general';
+    function applyActiveSubTab(subTab) {
+      const target = subTab === 'structure' || subTab === 'other' ? subTab : 'general';
       subNavSwitch.setValue(target);
       patchAttr(generalTab.el, 'hidden', target !== 'general');
       patchAttr(structureTab.el, 'hidden', target !== 'structure');
-      patchAttr(structureTab.refs.thirdNavBar, 'hidden', target !== 'structure');
-      patchAttr(otherTab.el, 'hidden', target !== 'other');
-      if (accountTab) {
-        patchAttr(accountTab.el, 'hidden', target !== 'account');
-        if (activeView === 'settings' && !preloadedAccountOnce) {
-          preloadedAccountOnce = true;
-          void accountTab.refs.preload?.();
-        }
-        const nextShowingAccount = target === 'account' && activeView === 'settings';
-        if (nextShowingAccount && !showingAccount) void accountTab.refs.load();
-        showingAccount = nextShowingAccount;
+      if (structureTab.refs?.thirdNavBar) {
+        patchAttr(structureTab.refs.thirdNavBar, 'hidden', target !== 'structure');
       }
+      patchAttr(otherTab.el, 'hidden', target !== 'other');
       refreshScroll();
     }
 
-    const contentContainer = h(
-      'div',
-      {},
-      accountTab
-        ? [generalTab.el, structureTab.el, accountTab.el, otherTab.el]
-        : [generalTab.el, structureTab.el, otherTab.el]
-    );
+    const contentContainer = h('div', {}, [generalTab.el, structureTab.el, otherTab.el]);
     viewScrollbar = CustomScrollbar({
       contentEl: contentContainer,
       className: 'view-pane',
     });
 
-    applyActiveSubTab(initialSubTab, uiStore.getState().activeView);
+    applyActiveSubTab(initialSubTab);
 
     const rootEl = h('div', { className: 'settings-view-root' }, [
       subNavBar,
-      structureTab.refs.thirdNavBar,
+      ...(structureTab.refs?.thirdNavBar ? [structureTab.refs.thirdNavBar] : []),
       viewScrollbar.el,
     ]);
 
@@ -40697,38 +34451,22 @@ const SettingsView = defineComponent({
       if (getVisibleMonitorView(ui) !== 'settings') return;
       const telemetry = telemetryStore.getState().telemetry;
       const settings = telemetry?.settings;
-      if (accountTab) {
-        accountTab.refs.renderAccount(telemetry?.account, telemetry?.quotas, settings);
-      }
       if (settingsSubTab === 'structure') {
         if (settings) {
           structureTab.refs.renderSettings(
             settings,
-            telemetry?.windowBridge,
-            telemetry?.hostPlatform,
             telemetry?.cliStatusLine,
             telemetry?.quotas
           );
         }
       } else if (settingsSubTab === 'other') {
         if (settings) {
-          otherTab.refs.renderSettings(
-            settings,
-            telemetry.contextWindowModels || [],
-            telemetry?.windowBridge,
-            telemetry?.hostPlatform,
-            telemetry?.cloudCodeProxy
-          );
+          otherTab.refs.renderSettings(settings, telemetry?.localOverlay);
         }
-      } else if (settingsSubTab !== 'account') {
+      } else {
         if (settings) {
-          generalTab.refs.renderSettings(
-            settings,
-            telemetry?.windowBridge,
-            telemetry?.hostPlatform
-          );
+          generalTab.refs.renderSettings(settings);
         }
-        void generalTab.refs.loadHostI18n?.(false);
         if (telemetry?.cloudStatus) generalTab.refs.renderCloudStatus(telemetry.cloudStatus);
       }
       refreshScroll();
@@ -40737,13 +34475,9 @@ const SettingsView = defineComponent({
     const unsubTelemetry = telemetryStore.subscribe(
       (st) => ({
         settings: st.telemetry?.settings,
-        windowBridge: st.telemetry?.windowBridge,
-        cloudCodeProxy: st.telemetry?.cloudCodeProxy,
         cliStatusLine: st.telemetry?.cliStatusLine,
-        hostPlatform: st.telemetry?.hostPlatform,
         cloudStatus: st.telemetry?.cloudStatus,
-        contextWindowModels: st.telemetry?.contextWindowModels,
-        account: st.telemetry?.account,
+        localOverlay: st.telemetry?.localOverlay,
         quotas: st.telemetry?.quotas,
       }),
       syncActiveTab
@@ -40755,7 +34489,7 @@ const SettingsView = defineComponent({
         settingsSubTab: st.settingsSubTab,
       }),
       (slice) => {
-        applyActiveSubTab(slice.settingsSubTab, slice.activeView);
+        applyActiveSubTab(slice.settingsSubTab);
         syncActiveTab();
       }
     );
@@ -40769,7 +34503,6 @@ const SettingsView = defineComponent({
         });
         generalTab.refs.refreshLabels();
         structureTab.refs.refreshLabels();
-        accountTab?.refs.refreshLabels();
         otherTab.refs.refreshLabels();
         refreshScroll();
       }
@@ -40782,7 +34515,6 @@ const SettingsView = defineComponent({
       subNavSwitch.destroy();
       generalTab.destroy();
       structureTab.destroy();
-      accountTab?.destroy();
       otherTab.destroy();
       viewScrollbar.destroy();
     });
@@ -40793,16 +34525,10 @@ const SettingsView = defineComponent({
         subNavSwitch,
         generalTab,
         structureTab,
-        accountTab,
         otherTab,
         viewScrollbar,
-        // Convenience aliases for external callers / tests
-        windowMountSelect: structureTab.refs.windowMountSelect,
-        multiSessionToggle: structureTab.refs.multiSessionToggle,
-        topbarSlotsList: structureTab.refs.topbarSlotsList,
         stepModelSelect: otherTab.refs.stepModelSelect,
         orchestratorIdSelect: otherTab.refs.orchestratorIdSelect,
-        autoUpdateSelect: generalTab.refs.autoUpdateSelect,
       },
     };
   },
@@ -40812,6 +34538,7 @@ return { SHOW_ACCOUNT_TAB, SettingsView };
 
 // --- src/App.js ---
 const { App } = (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Root Application Shell (App.js).
  * Combines the compact dual-layer header (TopSessionHeader + TopLongPillNav)
@@ -40856,36 +34583,6 @@ const App = defineComponent({
     const consumptionView = ConsumptionView();
     const stepsView = StepsDetailView();
     const settingsView = SettingsView();
-
-    const globalBridgeNotice = BridgeStatusNotice({
-      dismissible: true,
-    });
-    const bannerSlotEl = h('div', { className: 'app-bridge-banner-slot', hidden: true }, [
-      globalBridgeNotice.el,
-    ]);
-
-    function syncGlobalBridgeBanner() {
-      const activeView = uiStore.getState().activeView;
-      const telemetry = telemetryStore.getState().telemetry;
-      const settings = telemetry?.settings;
-      const mountMode = settings
-        ? normalizeClientWindowMountMode(settings.windowMountMode, settings.enableWindowOverlay)
-        : 'sidebar';
-      const hasCtxOverrides = Boolean(
-        settings?.modelContextWindows && Object.keys(settings.modelContextWindows).length > 0
-      );
-      const shouldOfferGlobal =
-        !isWindowOverlayMode() &&
-        activeView !== 'settings' &&
-        (mountMode !== 'sidebar' || hasCtxOverrides);
-      globalBridgeNotice.refs.update({
-        visible: shouldOfferGlobal,
-        contextMode: mountMode === 'sidebar' && hasCtxOverrides,
-        windowBridge: telemetry?.windowBridge || null,
-        hostPlatform: telemetry?.hostPlatform || 'win32',
-      });
-      patchAttr(bannerSlotEl, 'hidden', globalBridgeNotice.el.hasAttribute('hidden'));
-    }
 
     const viewMap = {
       overview: overviewView.el,
@@ -41041,7 +34738,6 @@ const App = defineComponent({
       },
       [
         h('div', { className: 'top-deck' }, [sessionHeader.el, topPillNav.el]),
-        bannerSlotEl,
         stageEl,
         toastEl,
       ]
@@ -41084,7 +34780,6 @@ const App = defineComponent({
           settingsView.refs?.viewScrollbar?.refresh();
         }
         syncStepsBadge();
-        syncGlobalBridgeBanner();
       }
     );
 
@@ -41111,17 +34806,11 @@ const App = defineComponent({
         stepCount: st.telemetry?.activeConversation?.stepCount ?? 0,
         totalStepsAllAgents: st.telemetry?.activeConversation?.totalStepsAllAgents ?? 0,
         subagentCount: st.telemetry?.activeConversation?.subagentCount ?? 0,
-        windowMountMode: st.telemetry?.settings?.windowMountMode,
-        enableWindowOverlay: st.telemetry?.settings?.enableWindowOverlay,
         contextAgentMode: st.telemetry?.settings?.contextAgentMode,
-        modelContextWindows: st.telemetry?.settings?.modelContextWindows,
-        windowBridge: st.telemetry?.windowBridge,
-        hostPlatform: st.telemetry?.hostPlatform,
       }),
       () => {
         syncContextAgentModeFromSettings(telemetryStore.getState().telemetry?.settings);
         syncStepsBadge();
-        syncGlobalBridgeBanner();
       }
     );
 
@@ -41140,8 +34829,6 @@ const App = defineComponent({
       (st) => st.locale,
       () => {
         syncStepsBadge();
-        globalBridgeNotice.refs.refreshLabels();
-        patchAttr(bannerSlotEl, 'hidden', globalBridgeNotice.el.hasAttribute('hidden'));
         patchAttr(toastCloseBtn, 'aria-label', t('export.closeToast'));
         patchAttr(toastCloseBtn, 'title', t('export.closeToast'));
       }
@@ -41154,7 +34841,6 @@ const App = defineComponent({
       unsubScopeBadge();
       unsubToast();
       unsubI18n();
-      globalBridgeNotice.destroy();
       sessionHeader.destroy();
       topPillNav.destroy();
       overviewView.destroy();
@@ -41168,7 +34854,6 @@ const App = defineComponent({
       refs: {
         sessionHeader,
         topPillNav,
-        globalBridgeNotice,
         toastEl,
         toastActionBtn,
         overviewView,
@@ -41182,3059 +34867,11 @@ const App = defineComponent({
 return { App };
 })();
 
-// --- src/components/layout/overlayHostAnchors.js ---
-const { CAPSULE_HOST_ID, PORTAL_HOST_ID, computeCapsuleLayoutMode, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, attachShadowStyles } = (() => {
-/**
- * @fileoverview Host IDE/Desktop titlebar & composer button anchor discovery,
- * 4-stage responsive capsule hysteresis, and shared ShadowRoot CSSStyleSheet mounting
- * extracted from WindowOverlayShell.js.
- */
-
-
-const CAPSULE_HOST_ID = 'ag-usage-monitor-capsule';
-const PORTAL_HOST_ID = 'ag-usage-monitor-portal';
-
-/**
- * 带迟滞区间（Hysteresis）的四阶段顶栏双胶囊响应式宽度计算，避免临界宽度反复跳动。
- * 当左侧多会话入口关闭（`showMulti === false`）时自动释放约 76px 预算给右侧指标胶囊；
- * 当槽位数超过 3 个（4..5 槽）时自动按槽位增量上浮 `wide` 阈值。
- *
- * @param {number} availWidth
- * @param {'wide'|'compact'|'minimal'|'ring-only'} currentMode
- * @param {{ showMulti?: boolean, hasUpdate?: boolean, slotCount?: number }} [options]
- * @returns {'wide'|'compact'|'minimal'|'ring-only'}
- */
-function computeCapsuleLayoutMode(availWidth, currentMode = 'wide', options = undefined) {
-  if (availWidth == null || Number.isNaN(availWidth)) return 'wide';
-  const showMulti = options?.showMulti !== false;
-  const updateReserve = options?.hasUpdate ? 52 : 0;
-  const slotCount = Number(options?.slotCount || 3);
-  const extraSlotWidth = slotCount > 3 ? (slotCount - 3) * 58 : 0;
-  const wideKeep = 256 + extraSlotWidth;
-  const wideEnter = 272 + extraSlotWidth;
-  const baseEffWidth = showMulti ? availWidth : availWidth + 76;
-  const effWidth = baseEffWidth - updateReserve;
-  if (currentMode === 'wide') {
-    if (baseEffWidth < 78) return 'ring-only';
-    if (effWidth < 196) return 'minimal';
-    if (effWidth < wideKeep) return 'compact';
-    return 'wide';
-  }
-  if (currentMode === 'compact') {
-    if (effWidth >= wideEnter) return 'wide';
-    if (baseEffWidth < 78) return 'ring-only';
-    if (effWidth < 196) return 'minimal';
-    return 'compact';
-  }
-  if (currentMode === 'minimal') {
-    if (effWidth >= wideEnter) return 'wide';
-    if (effWidth >= 212) return 'compact';
-    if (baseEffWidth < 78) return 'ring-only';
-    return 'minimal';
-  }
-  if (effWidth >= wideEnter) return 'wide';
-  if (effWidth >= 212) return 'compact';
-  if (baseEffWidth >= 92) return 'minimal';
-  return 'ring-only';
-}
-
-function findIdeWorkbenchTitlebar() {
-  try {
-    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') {
-      return null;
-    }
-    const workbench = document.querySelector('.monaco-workbench');
-    if (!workbench?.querySelector) return null;
-    const partTitlebar = workbench.querySelector('.part.titlebar');
-    if (!partTitlebar?.querySelector) return null;
-    if (partTitlebar.getBoundingClientRect) {
-      const pr = partTitlebar.getBoundingClientRect();
-      if (pr.width <= 0 || pr.height <= 0) return null;
-    }
-    const container =
-      partTitlebar.querySelector(':scope > .titlebar-container') ||
-      partTitlebar.querySelector('.titlebar-container');
-    const rightGroup =
-      container?.querySelector?.(':scope > .titlebar-right') ||
-      container?.querySelector?.('.titlebar-right');
-    if (!container || !rightGroup) return null;
-    const actionToolbar =
-      rightGroup.querySelector?.(':scope > .action-toolbar-container') ||
-      rightGroup.querySelector?.('.action-toolbar-container') ||
-      null;
-    return {
-      kind: 'ide-titlebar',
-      workbench,
-      titlebar: container,
-      targetContainer: rightGroup,
-      actionToolbar,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function findHostTitlebar() {
-  try {
-    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') {
-      return null;
-    }
-    const tb = document.querySelector('[class*="@container/titlebar"]');
-    if (tb?.getBoundingClientRect) {
-      const r = tb.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) return null;
-    }
-    return tb;
-  } catch {
-    return null;
-  }
-}
-
-const COMPOSER_EXCLUDED_ANCESTOR_SELECTOR =
-  '.part.titlebar, .part.statusbar, .quick-input-widget, .suggest-widget, .find-widget, .scm-editor, .search-view, [class*="@container/titlebar"]';
-const COMPOSER_MODEL_LABEL_RE =
-  /\b(?:gemini|claude|gpt|argon|carbon|neon|hydrogen|helix|flash|sonnet|opus|haiku|orchestrator|llama|deepseek|qwen|mistral|model_placeholder|placeholder_m\d+|o[134](?:-\w+)?)\b/i;
-const COMPOSER_MODEL_ATTR_RE =
-  /\bmodel[-_\s]?(?:select|picker|switch|selector|menu|name)\b|选择模型|切换模型/i;
-const COMPOSER_MODE_EXACT_RE = /^(?:auto|自动)$/i;
-const COMPOSER_MODE_TEXT_RE =
-  /^(?:auto|ask|manual|supervised|autonomous|always\s*allow|turbo|safe|yolo|plan|planning|act|review|confirm|normal|fast|自动|询问|始终询问|手动|始终允许|受控|规划|快速)(?:\s*(?:mode|模式))?$/i;
-const COMPOSER_MODE_ATTR_RE =
-  /\b(?:auto(?:nomy|matic)?|execution[-_]?mode|agent[-_]?mode|permission|approval|hitl|policy|mode[-_]?selector|mode[-_]?picker)\b|自动|执行模式|权限模式|审批/i;
-const COMPOSER_ICON_FONT_CLASS_RE =
-  /\b(?:codicon|material-symbols(?:-\w+)?|material-icons(?:-\w+)?|lucide(?:-\w+)?)\b/i;
-
-function querySimpleSelectorList(root, selectors) {
-  if (!root || typeof root.querySelectorAll !== 'function') return [];
-  const seen = new Set();
-  const out = [];
-  for (const sel of selectors) {
-    let list = [];
-    try {
-      list = root.querySelectorAll(sel) || [];
-    } catch {
-      list = [];
-    }
-    for (const item of list) {
-      if (item && !seen.has(item)) {
-        seen.add(item);
-        out.push(item);
-      }
-    }
-  }
-  return out;
-}
-
-function extractVisibleButtonText(node, isRoot = true) {
-  if (!node) return '';
-  const tag = String(node.tagName || node.nodeName || '').toLowerCase();
-  if (tag === 'svg' || tag === 'style' || tag === 'script') return '';
-  if (!isRoot) {
-    if (node.getAttribute?.('aria-hidden') === 'true') return '';
-    const cls = String(node.className || '');
-    if (cls && COMPOSER_ICON_FONT_CLASS_RE.test(cls)) return '';
-  }
-  if (tag === '#text' || node.nodeType === 3) {
-    return String(node.nodeValue ?? node.textContent ?? '');
-  }
-  const childNodes = node.childNodes || node.children;
-  if (!childNodes || childNodes.length === 0) {
-    return String(node.textContent || '');
-  }
-  let acc = '';
-  for (const ch of childNodes) {
-    acc += ` ${extractVisibleButtonText(ch, false)}`;
-  }
-  return acc;
-}
-
-function cleanComposerButtonText(btn) {
-  const raw = extractVisibleButtonText(btn, true)
-    .replace(/[\u200B-\u200D\uFEFF]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!raw) return '';
-  return raw.replace(/^[⌃⌄▾▴∨∧^<>›‹+\s]+|[⌃⌄▾▴∨∧^<>›‹\s]+$/g, '').trim();
-}
-
-function isComposerModelButtonItem(item) {
-  if (!item) return false;
-  if (item.cleanText && COMPOSER_MODEL_LABEL_RE.test(item.cleanText)) return true;
-  if (item.attrText && COMPOSER_MODEL_ATTR_RE.test(item.attrText)) return true;
-  return false;
-}
-
-function hasExcludedComposerAncestor(el) {
-  if (!el) return false;
-  if (typeof el.closest === 'function') {
-    try {
-      if (el.closest(COMPOSER_EXCLUDED_ANCESTOR_SELECTOR)) return true;
-    } catch {
-      // 忽略选择器异常并回退祖先链遍历
-    }
-  }
-  let cur = el.parentElement || el.parentNode;
-  while (cur) {
-    const cls = String(cur.className || '');
-    if (
-      cls.includes('@container/titlebar') ||
-      cls.includes('quick-input-widget') ||
-      cls.includes('suggest-widget') ||
-      cls.includes('find-widget') ||
-      cls.includes('scm-editor') ||
-      cls.includes('search-view') ||
-      (cls.includes('part') && (cls.includes('titlebar') || cls.includes('statusbar')))
-    ) {
-      return true;
-    }
-    cur = cur.parentElement || cur.parentNode;
-  }
-  return false;
-}
-
-function isNodeHiddenByStyle(el) {
-  if (!el) return true;
-  if (el.hasAttribute?.('hidden') || el.getAttribute?.('aria-hidden') === 'true') return true;
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-    try {
-      const cs = window.getComputedStyle(el);
-      if (cs?.display === 'none' || cs?.visibility === 'hidden') return true;
-    } catch {
-      // 忽略样式读取异常
-    }
-  }
-  return false;
-}
-
-function getInFlowHostChildren(container, capsuleNode, portalNode) {
-  const rawChildren = container?.children || [];
-  const out = [];
-  for (const ch of rawChildren) {
-    if (!ch || ch === capsuleNode || ch === portalNode) continue;
-    if (ch.id === CAPSULE_HOST_ID || ch.id === PORTAL_HOST_ID) continue;
-    if (ch.hasAttribute?.('hidden')) continue;
-    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-      try {
-        const cs = window.getComputedStyle(ch);
-        if (cs?.display === 'none') continue;
-        if (cs?.position === 'absolute' || cs?.position === 'fixed') continue;
-      } catch {
-        // 忽略计算样式异常
-      }
-    }
-    out.push(ch);
-  }
-  return out;
-}
-
-function isHorizontalFlexContainer(el) {
-  if (!el) return false;
-  const cls = String(el.className || '');
-  if (/\b(?:inline-)?flex\b/.test(cls) && !/\bflex-col\b/.test(cls)) return true;
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-    try {
-      const cs = window.getComputedStyle(el);
-      const disp = String(cs?.display || '');
-      const dir = String(cs?.flexDirection || 'row');
-      if (disp.includes('flex') && !dir.startsWith('column')) return true;
-    } catch {
-      // 忽略计算样式异常
-    }
-  }
-  return false;
-}
-
-function isSpaceDistributedFlexContainer(el) {
-  if (!el) return false;
-  const cls = String(el.className || '');
-  if (/\bjustify-(?:between|around|evenly)\b/.test(cls)) return true;
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-    try {
-      const jc = String(window.getComputedStyle(el)?.justifyContent || '');
-      if (jc.includes('space-between') || jc.includes('space-around') || jc.includes('space-evenly')) {
-        return true;
-      }
-    } catch {
-      // 忽略计算样式异常
-    }
-  }
-  return false;
-}
-
-function buildComposerDockDescriptor(autoBtn, composerCard, bottomRowBtns, capsuleNode, portalNode, patchedNode) {
-  if (!autoBtn || !composerCard) return null;
-  let item = autoBtn;
-  while (
-    (item.parentElement || item.parentNode) &&
-    (item.parentElement || item.parentNode) !== composerCard &&
-    (item.parentElement || item.parentNode) !== document.body
-  ) {
-    const parent = item.parentElement || item.parentNode;
-    const hostSiblings = getInFlowHostChildren(parent, capsuleNode, portalNode);
-    if (hostSiblings.length >= 2) break;
-    const grandParent = parent.parentElement || parent.parentNode;
-    const parentCls = String(parent.className || '');
-    const parentInlineMl = String(parent.style?.marginLeft || '').trim();
-    const isSingleClusterInSplitRow =
-      !/\b(?:relative|ml-auto|ms-auto)\b/.test(parentCls) &&
-      parentInlineMl !== 'auto' &&
-      isHorizontalFlexContainer(parent) &&
-      grandParent &&
-      isSpaceDistributedFlexContainer(grandParent) &&
-      getInFlowHostChildren(grandParent, capsuleNode, portalNode).length >= 2;
-    if (isSingleClusterInSplitRow) {
-      break;
-    }
-    item = parent;
-  }
-
-  const anchorNode = item;
-  const targetContainer = anchorNode.parentElement || anchorNode.parentNode;
-  if (!targetContainer) return null;
-
-  const hostChildren = getInFlowHostChildren(targetContainer, capsuleNode, portalNode);
-  const anchorIdx = hostChildren.indexOf(anchorNode);
-  const isFirstHostChild = anchorIdx <= 0;
-
-  let needsAutoMarginTransfer = false;
-  let patchMarginNode = null;
-
-  if (!isFirstHostChild) {
-    const cls = String(anchorNode.className || '');
-    const inlineMl = String(anchorNode.style?.marginLeft || '').trim();
-    let computedLargeMl = false;
-    if (
-      patchedNode !== anchorNode &&
-      typeof window !== 'undefined' &&
-      typeof window.getComputedStyle === 'function'
-    ) {
-      try {
-        const mlPx = parseFloat(window.getComputedStyle(anchorNode)?.marginLeft) || 0;
-        const prevSib = hostChildren[anchorIdx - 1];
-        const aRect = anchorNode.getBoundingClientRect?.();
-        const pRect = prevSib?.getBoundingClientRect?.();
-        if (mlPx > 24 && aRect && pRect && aRect.left - pRect.right >= mlPx - 6) {
-          computedLargeMl = true;
-        }
-      } catch {
-        // 忽略边距测量异常
-      }
-    }
-
-    if (
-      /\b(?:ml-auto|ms-auto)\b/.test(cls) ||
-      inlineMl === 'auto' ||
-      patchedNode === anchorNode ||
-      computedLargeMl
-    ) {
-      needsAutoMarginTransfer = true;
-      patchMarginNode = anchorNode;
-    } else if (isSpaceDistributedFlexContainer(targetContainer)) {
-      needsAutoMarginTransfer = true;
-    }
-  }
-
-  const autoRect = anchorNode.getBoundingClientRect?.() || autoBtn.getBoundingClientRect?.();
-  let leftClusterRightEdge = 0;
-  if (autoRect && Array.isArray(bottomRowBtns)) {
-    for (const entry of bottomRowBtns) {
-      if (entry.btn === autoBtn || anchorNode.contains?.(entry.btn)) continue;
-      if (entry.rect.left < autoRect.left - 2 && entry.rect.right <= autoRect.left + 4) {
-        if (entry.rect.right > leftClusterRightEdge) {
-          leftClusterRightEdge = entry.rect.right;
-        }
-      }
-    }
-  }
-
-  return {
-    kind: 'composer',
-    workbench: null,
-    titlebar: composerCard,
-    targetContainer,
-    actionToolbar: patchMarginNode,
-    anchorNode,
-    needsAutoMarginTransfer,
-    leftClusterRightEdge,
-  };
-}
-
-function buildComposerRightEndDockDescriptor(
-  leftAnchorBtn,
-  composerCard,
-  bottomRowBtns,
-  capsuleNode,
-  portalNode
-) {
-  if (!leftAnchorBtn || !composerCard) return null;
-  const cardRect = composerCard.getBoundingClientRect?.();
-  const minRowWidth = cardRect && cardRect.width > 0 ? cardRect.width * 0.65 : 180;
-  let toolbarRow = null;
-  let cur = leftAnchorBtn.parentElement || leftAnchorBtn.parentNode;
-  for (let d = 0; d < 8 && cur && cur !== composerCard && cur !== document.body; d += 1) {
-    const r = cur.getBoundingClientRect?.();
-    if (r && r.width >= minRowWidth && r.height > 0 && r.height <= 60 && isHorizontalFlexContainer(cur)) {
-      toolbarRow = cur;
-      break;
-    }
-    cur = cur.parentElement || cur.parentNode;
-  }
-  if (!toolbarRow) {
-    const p = leftAnchorBtn.parentElement || leftAnchorBtn.parentNode;
-    if (!p || !isHorizontalFlexContainer(p)) return null;
-    toolbarRow = p;
-  }
-
-  let leftClusterRightEdge = 0;
-  if (Array.isArray(bottomRowBtns)) {
-    for (const entry of bottomRowBtns) {
-      if (entry?.rect?.right > leftClusterRightEdge) {
-        leftClusterRightEdge = entry.rect.right;
-      }
-    }
-  }
-
-  const rowChildren = getInFlowHostChildren(toolbarRow, capsuleNode, portalNode);
-  const lastChild = rowChildren.length >= 2 ? rowChildren[rowChildren.length - 1] : null;
-  if (
-    lastChild &&
-    !lastChild.contains?.(leftAnchorBtn) &&
-    isHorizontalFlexContainer(lastChild) &&
-    getInFlowHostChildren(lastChild, capsuleNode, portalNode).length === 0
-  ) {
-    return {
-      kind: 'composer',
-      workbench: null,
-      titlebar: composerCard,
-      targetContainer: lastChild,
-      actionToolbar: null,
-      anchorNode: null,
-      needsAutoMarginTransfer: false,
-      leftClusterRightEdge,
-    };
-  }
-
-  return {
-    kind: 'composer',
-    workbench: null,
-    titlebar: composerCard,
-    targetContainer: toolbarRow,
-    actionToolbar: null,
-    anchorNode: null,
-    needsAutoMarginTransfer: true,
-    leftClusterRightEdge,
-  };
-}
-
-function collectComposerBottomButtons(container, editorEl, editorRect, capsuleNode, portalNode) {
-  const rawBtns = querySimpleSelectorList(container, ['button', '[role="button"]', '[aria-haspopup]']);
-  const hostBtns = [];
-  for (const btn of rawBtns) {
-    if (!btn || btn === editorEl || editorEl?.contains?.(btn)) continue;
-    if (editorEl && btn.contains?.(editorEl)) continue;
-    if (
-      btn.id === CAPSULE_HOST_ID ||
-      btn.id === PORTAL_HOST_ID ||
-      capsuleNode?.contains?.(btn) ||
-      portalNode?.contains?.(btn)
-    ) {
-      continue;
-    }
-    if (isNodeHiddenByStyle(btn)) continue;
-    // 仅排除嵌套在真实紧凑按钮内部的图标/子触发器，避免外层卡片级 role="button" 误杀工具栏按钮
-    let nestedInBtn = false;
-    let p = btn.parentElement || btn.parentNode;
-    while (p && p !== container) {
-      const pTag = String(p.tagName || '').toLowerCase();
-      if (pTag === 'button') {
-        nestedInBtn = true;
-        break;
-      }
-      if (
-        (p.getAttribute?.('role') === 'button' || p.hasAttribute?.('aria-haspopup')) &&
-        !(editorEl && p.contains?.(editorEl))
-      ) {
-        const pr = p.getBoundingClientRect?.();
-        if (pr && pr.height > 0 && pr.height <= 48 && pr.width > 0 && pr.width <= 360) {
-          nestedInBtn = true;
-          break;
-        }
-      }
-      p = p.parentElement || p.parentNode;
-    }
-    if (nestedInBtn) continue;
-
-    const br = btn.getBoundingClientRect?.();
-    if (!br || br.width <= 0 || br.height <= 0 || br.height > 48) continue;
-    const centerY = (br.top + br.bottom) / 2;
-    if (editorRect && centerY < editorRect.top - 4) continue;
-    hostBtns.push({
-      btn,
-      rect: br,
-      centerY,
-      centerX: (br.left + br.right) / 2,
-      cleanText: cleanComposerButtonText(btn),
-      attrText: `${btn.getAttribute?.('data-testid') || ''} ${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''}`.trim(),
-    });
-  }
-  if (hostBtns.length === 0) return [];
-  let maxCenterY = -Infinity;
-  for (const item of hostBtns) {
-    if (item.centerY > maxCenterY) maxCenterY = item.centerY;
-  }
-  const bottomBand = hostBtns.filter((item) => Math.abs(item.centerY - maxCenterY) <= 22);
-  bottomBand.sort((a, b) => a.rect.left - b.rect.left);
-  return bottomBand;
-}
-
-function pickAutoButtonFromRow(bottomRowBtns, containerRect, options = undefined) {
-  if (!Array.isArray(bottomRowBtns) || bottomRowBtns.length === 0) return null;
-  const requireModelForFallback = Boolean(options?.requireModelForFallback);
-  const rightSplitX = containerRect ? containerRect.left + containerRect.width * 0.35 : 0;
-  const rightFirst = [
-    ...bottomRowBtns.filter((b) => b.centerX >= rightSplitX),
-    ...bottomRowBtns.filter((b) => b.centerX < rightSplitX),
-  ];
-
-  // Tier 1: 精确文本 Auto / 自动 匹配
-  for (const item of rightFirst) {
-    if (COMPOSER_MODE_EXACT_RE.test(item.cleanText)) {
-      return { btn: item.btn, tier: 1 };
-    }
-  }
-
-  // Tier 2: 执行/权限模式文案或无障碍语义属性匹配（排除模型选择器按钮）
-  for (const item of rightFirst) {
-    if (isComposerModelButtonItem(item)) continue;
-    if (
-      (item.cleanText && COMPOSER_MODE_TEXT_RE.test(item.cleanText)) ||
-      (item.attrText && COMPOSER_MODE_ATTR_RE.test(item.attrText))
-    ) {
-      return { btn: item.btn, tier: 2 };
-    }
-  }
-
-  const hasModelBtn = bottomRowBtns.some(isComposerModelButtonItem);
-
-  // Tier 3: 几何右簇首按钮兜底（适配 Antigravity IDE 无 Auto 按钮、右侧为发送/语音按钮的输入栏布局）
-  if (bottomRowBtns.length >= 2 && (!requireModelForFallback || hasModelBtn)) {
-    let maxGap = -Infinity;
-    let splitIdx = -1;
-    for (let i = 1; i < bottomRowBtns.length; i += 1) {
-      const gap = bottomRowBtns[i].rect.left - bottomRowBtns[i - 1].rect.right;
-      if (gap > maxGap) {
-        maxGap = gap;
-        splitIdx = i;
-      }
-    }
-    if (splitIdx >= 1 && maxGap >= 16) {
-      return { btn: bottomRowBtns[splitIdx].btn, tier: 3 };
-    }
-  }
-
-  // Tier 4: 输入为空时若右侧发送按钮暂时隐藏、仅左侧存在模型选择器按钮，停靠至工具栏最右侧
-  if (hasModelBtn && containerRect && containerRect.width >= 200) {
-    const lastItem = bottomRowBtns[bottomRowBtns.length - 1];
-    if (lastItem.rect.right <= containerRect.left + containerRect.width * 0.72) {
-      return { btn: null, leftAnchorBtn: lastItem.btn, tier: 4 };
-    }
-  }
-
-  return null;
-}
-
-function resolveComposerEditorRect(ed) {
-  const er = ed?.getBoundingClientRect?.();
-  if (er && er.width >= 80 && er.height >= 12) return er;
-  let cur = ed;
-  for (let d = 0; d < 6 && cur; d += 1) {
-    if (String(cur.className || '').includes('monaco-editor')) {
-      const mr = cur.getBoundingClientRect?.();
-      if (mr && mr.width >= 80 && mr.height >= 12) return mr;
-      break;
-    }
-    cur = cur.parentElement || cur.parentNode;
-  }
-  return er || null;
-}
-
-function findHostComposerAutoTarget(capsuleNode = null, portalNode = null, patchedNode = null) {
-  try {
-    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') {
-      return null;
-    }
-    const capEl = capsuleNode || document.getElementById?.(CAPSULE_HOST_ID) || null;
-    const porEl = portalNode || document.getElementById?.(PORTAL_HOST_ID) || null;
-    const activeRouteId = extractHostRouteCascadeId();
-
-    // 1. 优先从活跃会话的输入框编辑器向上定位底部工具栏和 Auto / 右簇发送按钮
-    const rawEditors = querySimpleSelectorList(document, [
-      'textarea',
-      '[contenteditable]',
-      '[role="textbox"]',
-      '[data-lexical-editor]',
-      '.ProseMirror',
-      '.monaco-editor',
-    ]);
-    const scoredEditors = [];
-    for (const ed of rawEditors) {
-      if (!ed || capEl?.contains?.(ed) || porEl?.contains?.(ed)) continue;
-      if (ed.hasAttribute?.('contenteditable')) {
-        const ce = String(ed.getAttribute('contenteditable') || '').trim().toLowerCase();
-        if (ce === 'false' && ed.getAttribute?.('role') !== 'textbox') continue;
-      }
-      if (isNodeHiddenByStyle(ed) || hasExcludedComposerAncestor(ed)) continue;
-      const er = resolveComposerEditorRect(ed);
-      if (!er || er.width < 100 || er.height < 12 || er.height > 540) continue;
-
-      let score = Math.min(1200, er.width) + Math.max(0, er.bottom) * 0.2;
-      if (activeRouteId) {
-        let anc = ed.parentElement || ed.parentNode;
-        while (anc) {
-          const cid = anc.getAttribute?.('data-cascade-id');
-          if (cid) {
-            score += cid === activeRouteId ? 4000 : -2000;
-            break;
-          }
-          anc = anc.parentElement || anc.parentNode;
-        }
-      }
-      if (
-        document.activeElement &&
-        (ed === document.activeElement || ed.contains?.(document.activeElement))
-      ) {
-        score += 1000;
-      }
-      scoredEditors.push({ ed, rect: er, score });
-    }
-    scoredEditors.sort((a, b) => b.score - a.score);
-
-    for (const { ed, rect: er } of scoredEditors) {
-      const isMonacoCandidate = String(ed.className || '').includes('monaco-editor') ||
-        String(ed.className || '').includes('inputarea');
-      let tier3Candidate = null;
-      let tier4Candidate = null;
-      let cur = ed.parentElement || ed.parentNode;
-      for (let depth = 0; depth < 18 && cur; depth += 1) {
-        if (cur === document.body || cur === document.documentElement) break;
-        const tag = String(cur.tagName || '').toLowerCase();
-        if (tag === 'main' || String(cur.className || '').includes('monaco-workbench')) break;
-        const cr = cur.getBoundingClientRect?.();
-        if (cr && cr.height > 680) break;
-        if (cr && cr.width >= 180 && cr.height > 0) {
-          const bottomRowBtns = collectComposerBottomButtons(cur, ed, er, capEl, porEl);
-          const picked = pickAutoButtonFromRow(bottomRowBtns, cr, {
-            requireModelForFallback: isMonacoCandidate,
-          });
-          if (picked) {
-            if (picked.tier <= 2) {
-              const desc = buildComposerDockDescriptor(
-                picked.btn,
-                cur,
-                bottomRowBtns,
-                capEl,
-                porEl,
-                patchedNode
-              );
-              if (desc) return desc;
-            } else if (picked.tier === 3 && !tier3Candidate) {
-              tier3Candidate = { btn: picked.btn, card: cur, bottomRowBtns };
-            } else if (picked.tier === 4 && !tier4Candidate) {
-              tier4Candidate = { leftAnchorBtn: picked.leftAnchorBtn, card: cur, bottomRowBtns };
-            }
-          }
-        }
-        cur = cur.parentElement || cur.parentNode;
-      }
-      if (tier3Candidate) {
-        const desc = buildComposerDockDescriptor(
-          tier3Candidate.btn,
-          tier3Candidate.card,
-          tier3Candidate.bottomRowBtns,
-          capEl,
-          porEl,
-          patchedNode
-        );
-        if (desc) return desc;
-      }
-      if (tier4Candidate) {
-        const desc = buildComposerRightEndDockDescriptor(
-          tier4Candidate.leftAnchorBtn,
-          tier4Candidate.card,
-          tier4Candidate.bottomRowBtns,
-          capEl,
-          porEl
-        );
-        if (desc) return desc;
-      }
-    }
-
-    // 2. 兜底路径：编辑器自定义封装或暂时只读时，直接扫描底部包含模型选择器或 Auto 按钮的输入工具栏
-    const vh = Number(window.innerHeight || 800);
-    const allBtns = querySimpleSelectorList(document, ['button', '[role="button"]', '[aria-haspopup]']);
-    let modelToolbarFallback = null;
-    for (const btn of allBtns) {
-      if (!btn || capEl?.contains?.(btn) || porEl?.contains?.(btn)) continue;
-      if (isNodeHiddenByStyle(btn) || hasExcludedComposerAncestor(btn)) continue;
-      const br = btn.getBoundingClientRect?.();
-      if (!br || br.width <= 0 || br.height <= 0 || br.height > 48 || br.top < vh * 0.2) continue;
-      const clean = cleanComposerButtonText(btn);
-      const attr = `${btn.getAttribute?.('data-testid') || ''} ${btn.getAttribute?.('aria-label') || ''} ${btn.getAttribute?.('title') || ''}`.trim();
-      const itemProbe = { cleanText: clean, attrText: attr };
-      const isModeBtn =
-        COMPOSER_MODE_EXACT_RE.test(clean) ||
-        (!isComposerModelButtonItem(itemProbe) &&
-          ((clean && COMPOSER_MODE_TEXT_RE.test(clean)) || (attr && COMPOSER_MODE_ATTR_RE.test(attr))));
-      const isModelBtn = isComposerModelButtonItem(itemProbe);
-      if (!isModeBtn && !isModelBtn) continue;
-
-      let cur = btn.parentElement || btn.parentNode;
-      for (let depth = 0; depth < 12 && cur; depth += 1) {
-        if (cur === document.body || cur === document.documentElement) break;
-        if (String(cur.className || '').includes('monaco-workbench')) break;
-        const cr = cur.getBoundingClientRect?.();
-        if (!cr || cr.height > 560) break;
-        if (cr.width >= 200) {
-          const rowBtns = collectComposerBottomButtons(cur, null, null, capEl, porEl);
-          if (isModeBtn) {
-            const hasModelSibling = rowBtns.some((b) => b.btn !== btn && isComposerModelButtonItem(b));
-            if (hasModelSibling) {
-              const desc = buildComposerDockDescriptor(btn, cur, rowBtns, capEl, porEl, patchedNode);
-              if (desc) return desc;
-            }
-          } else if (isModelBtn && !modelToolbarFallback) {
-            const picked = pickAutoButtonFromRow(rowBtns, cr, { requireModelForFallback: true });
-            if (picked) {
-              const desc =
-                picked.tier <= 3 && picked.btn
-                  ? buildComposerDockDescriptor(picked.btn, cur, rowBtns, capEl, porEl, patchedNode)
-                  : picked.tier === 4 && picked.leftAnchorBtn
-                    ? buildComposerRightEndDockDescriptor(
-                        picked.leftAnchorBtn,
-                        cur,
-                        rowBtns,
-                        capEl,
-                        porEl
-                      )
-                    : null;
-              if (desc) {
-                if (picked.tier <= 2) return desc;
-                modelToolbarFallback = desc;
-                break;
-              }
-            }
-          }
-        }
-        cur = cur.parentElement || cur.parentNode;
-      }
-    }
-    if (modelToolbarFallback) return modelToolbarFallback;
-  } catch {
-    // 忽略输入框探测异常
-  }
-  return null;
-}
-
-function isImmediatelyBeforeNode(node, refNode) {
-  if (!node || !refNode) return false;
-  if (node.nextElementSibling !== undefined) {
-    return node.nextElementSibling === refNode;
-  }
-  if (node.nextSibling !== undefined) {
-    return node.nextSibling === refNode;
-  }
-  const parent = node.parentElement || node.parentNode;
-  if (!parent?.children) return false;
-  const idx = Array.prototype.indexOf.call(parent.children, node);
-  return idx >= 0 && parent.children[idx + 1] === refNode;
-}
-
-function isIdeExtensionChatFrame() {
-  try {
-    if (typeof window === 'undefined') return false;
-    if (readInjectedWindowBridge()?.isIdeChatFrame === true) return true;
-    return /[?&]extension(?:View|Variant)=/i.test(String(window.location?.search || ''));
-  } catch {
-    return false;
-  }
-}
-
-function resolveActiveDockTarget(options = undefined) {
-  const settings = telemetryStore.getState().telemetry?.settings;
-  const rawMode =
-    settings?.windowMountMode ??
-    readInjectedWindowBridge()?.mountMode;
-  const mountMode =
-    options?.mountMode ||
-    normalizeClientWindowMountMode(rawMode, settings?.enableWindowOverlay);
-  if (isIdeExtensionChatFrame()) {
-    if (mountMode !== 'composer') return null;
-    return findHostComposerAutoTarget(
-      options?.capsuleNode || null,
-      options?.portalNode || null,
-      options?.patchedNode || null
-    );
-  }
-  if (mountMode === 'composer') {
-    const composerTarget = findHostComposerAutoTarget(
-      options?.capsuleNode || null,
-      options?.portalNode || null,
-      options?.patchedNode || null
-    );
-    if (composerTarget) return composerTarget;
-  }
-  const ideTarget = findIdeWorkbenchTitlebar();
-  if (ideTarget) return ideTarget;
-  const titlebar = findHostTitlebar();
-  if (!titlebar) return null;
-  let targetContainer = titlebar;
-  try {
-    const rightGroup = titlebar.querySelector(':scope > div.shrink-0') || titlebar.lastElementChild;
-    if (rightGroup && rightGroup !== titlebar.firstElementChild) {
-      targetContainer = rightGroup;
-    }
-  } catch {
-    // 忽略子选择器不兼容场景
-  }
-  return {
-    kind: 'flow',
-    workbench: null,
-    titlebar,
-    targetContainer,
-    actionToolbar: null,
-  };
-}
-
-function findNativeTopRightAnchor() {
-  try {
-    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') {
-      return null;
-    }
-    const auxToggle = document.querySelector('[data-testid="toggle-aux-sidebar"]');
-    if (auxToggle?.closest) {
-      return auxToggle.closest('div.absolute.right-0.top-0') || auxToggle;
-    }
-    const candidates = document.querySelectorAll('button, a, [role="button"]');
-    for (const btn of candidates) {
-      const text = String(btn.textContent || '').trim();
-      if (
-        (text === 'Open IDE' || text === '打开 IDE' || text.includes('Open IDE') || text.includes('打开 IDE')) &&
-        btn.getBoundingClientRect?.().top < 52
-      ) {
-        return btn.closest?.('div.flex.items-center, div.absolute.right-0') || btn;
-      }
-    }
-    return document.querySelector('div.absolute.right-0.top-0');
-  } catch {
-    return null;
-  }
-}
-
-function getLeftSidebarRightEdge(vw) {
-  try {
-    if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
-      if (document.querySelector('.monaco-workbench')) {
-        return 0;
-      }
-      const navEl = document.querySelector('div[role="navigation"]');
-      if (navEl?.getBoundingClientRect) {
-        const nr = navEl.getBoundingClientRect();
-        if (nr.width > 0 && nr.left <= 8 && nr.right > 0 && nr.right < vw - 280) {
-          return Math.ceil(nr.right);
-        }
-      }
-    }
-  } catch {
-    // 忽略侧栏测量异常
-  }
-  return 0;
-}
-
-/**
- * 在主窗口挂载双栖顶栏胶囊和完整四标签悬浮面板，并注册 `window.__AGUsageMonitorOverlay` 生命周期句柄。
- */
-const CAPSULE_EXCLUDED_CSS_SECTIONS = new Set([
-  'src/styles/views-overview.css',
-  'src/styles/views-consumption.css',
-  'src/styles/views-tables.css',
-  'src/styles/views-settings.css',
-  'src/styles/controls.css',
-]);
-
-let sharedOverlayStyleSheetMemo = { rawCss: '', sheet: null };
-
-function buildSlimCapsuleCss(fullCss) {
-  if (!fullCss || !fullCss.includes('/* --- src/styles/')) return fullCss;
-  return fullCss
-    .split(/(?=\/\* --- src\/styles\/)/)
-    .filter((block) => {
-      const m = block.match(/^\/\* --- (src\/styles\/[^\s]+) --- \*\//);
-      return !m || !CAPSULE_EXCLUDED_CSS_SECTIONS.has(m[1]);
-    })
-    .join('');
-}
-
-function attachShadowStyles(shadowRoot, fullCss, { slimCapsule = false } = {}) {
-  if (!shadowRoot) return;
-  if (
-    fullCss &&
-    typeof CSSStyleSheet === 'function' &&
-    Array.isArray(shadowRoot.adoptedStyleSheets)
-  ) {
-    try {
-      if (sharedOverlayStyleSheetMemo.rawCss !== fullCss || !sharedOverlayStyleSheetMemo.sheet) {
-        const sheet = new CSSStyleSheet();
-        sheet.replaceSync(fullCss);
-        sharedOverlayStyleSheetMemo = { rawCss: fullCss, sheet };
-      }
-      shadowRoot.adoptedStyleSheets = [sharedOverlayStyleSheetMemo.sheet];
-      return;
-    } catch {
-      // 降级到传统 <style> 节点
-    }
-  }
-  const styleEl = document.createElement('style');
-  styleEl.textContent = slimCapsule ? buildSlimCapsuleCss(fullCss) : fullCss;
-  shadowRoot.appendChild(styleEl);
-}
-return { CAPSULE_HOST_ID, PORTAL_HOST_ID, computeCapsuleLayoutMode, isImmediatelyBeforeNode, isIdeExtensionChatFrame, resolveActiveDockTarget, findNativeTopRightAnchor, getLeftSidebarRightEdge, attachShadowStyles };
-})();
-
-// --- src/components/layout/WindowOverlayShell.js ---
-const { mountWindowOverlay } = (() => {
-/**
- * @fileoverview 主窗口双栖挂载外壳 (WindowOverlayShell.js).
- *
- * 采用「分离式双 Shadow Host」架构，彻底规避宿主顶栏层叠上下文 (`z-0` / `overflow: hidden`) 裁切与路由重绘卸载问题：
- * 1. `#ag-usage-monitor-capsule`：轻量顶栏胶囊，优先内嵌停靠至 `[class*="@container/titlebar"]` 右侧按钮组，
- *    支持四级迟滞宽度自适应折叠（`wide` -> `compact` -> `minimal` -> `ring-only`），找不到顶栏时自动回退至右上角固定定位；
- * 2. `#ag-usage-monitor-portal`：常驻 `document.body` 顶层的无遮挡浮层宿主，承载悬停速览卡与完整四标签 `App()` 监控面板，
- *    在宿主切换会话重建顶栏 DOM 时始终保持组件实例、滚动位置与动画状态不丢失。
- */
-
-
-
-
-const FLOATING_CARD_WIDTH = 522;
-const POPOVER_BASE_WIDTH = 540;
-const POPOVER_MAX_AUTO_WIDTH = 960;
-const MULTI_PANEL_WIDTH = 464;
-
-
-function mountWindowOverlay() {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return null;
-
-  // 先读取旧实例缓存的遥测快照与展开态（热升级时无缝承接数据与悬停状态，杜绝闪烁或关开），再安全卸载旧实例
-  let carryOverTelemetry = null;
-  let carryOverTooltipOpen = false;
-  let carryOverPopoverOpen = false;
-  let carryOverMultiHoverOpen = false;
-  let carryOverMultiPinnedOpen = false;
-  let carryOverPointer = null;
-  try {
-    const prevOv = window[WINDOW_OVERLAY_KEY];
-    carryOverTelemetry = prevOv?.getTelemetrySnapshot?.() || null;
-    carryOverTooltipOpen = Boolean(prevOv?.isHoverOpen?.());
-    carryOverPopoverOpen = Boolean(prevOv?.isOpen?.());
-    carryOverMultiHoverOpen = Boolean(prevOv?.isMultiHoverOpen?.());
-    carryOverMultiPinnedOpen = Boolean(prevOv?.isMultiPinnedOpen?.());
-    carryOverPointer = prevOv?.getLastPointer?.() || null;
-    prevOv?.[WINDOW_OVERLAY_METHODS.dispose]?.();
-  } catch {
-    // 忽略旧实例卸载异常
-  }
-  try {
-    document.getElementById(CAPSULE_HOST_ID)?.remove?.();
-    document.getElementById(PORTAL_HOST_ID)?.remove?.();
-  } catch {
-    // 忽略残留节点清理异常
-  }
-
-  const bridgeConfig = getWindowBridgeConfig();
-  const bundleVersion = String(bridgeConfig?.bundleVersion || '');
-  const stylesCss = String(bridgeConfig?.stylesCss || '');
-  const activeBridgeEndpointId = String(
-    bridgeConfig?.[WINDOW_BRIDGE_ENDPOINT_KEY] || LOCAL_ENDPOINT_ID
-  );
-  const reusableCarryOver =
-    carryOverTelemetry &&
-    String(carryOverTelemetry?.endpoint?.id || LOCAL_ENDPOINT_ID) === activeBridgeEndpointId
-      ? carryOverTelemetry
-      : null;
-  const seedTelemetry =
-    (bridgeConfig?.initialTelemetry && typeof bridgeConfig.initialTelemetry === 'object'
-      ? bridgeConfig.initialTelemetry
-      : null) || reusableCarryOver;
-  if (bridgeConfig?.initialTelemetry) {
-    delete bridgeConfig.initialTelemetry;
-  }
-  if (seedTelemetry) {
-    setI18nLanguage(seedTelemetry?.settings?.language);
-    telemetryStore.setState({
-      telemetry: seedTelemetry,
-      minuteTick: Math.floor(Date.now() / 30000),
-      syncState: 'idle',
-    });
-  } else {
-    setI18nLanguage(telemetryStore.getState().telemetry?.settings?.language);
-  }
-
-  let disposed = false;
-  let popoverOpen = false;
-  let tooltipOpen = false;
-  let multiOpen = false;
-  let multiPinned = false;
-  let hoverLeaveTimer = null;
-  let multiLeaveTimer = null;
-  let hasPointerCoords = Boolean(
-    carryOverPointer &&
-      Number.isFinite(carryOverPointer.x) &&
-      Number.isFinite(carryOverPointer.y)
-  );
-  let lastPointerX = hasPointerCoords ? carryOverPointer.x : -1;
-  let lastPointerY = hasPointerCoords ? carryOverPointer.y : -1;
-  let layoutMode = 'wide';
-  let observedTitlebar = null;
-  let dockRafId = 0;
-  let lastObservedRouteId = extractHostRouteCascadeId();
-
-  function recordPointerCoords(e) {
-    if (e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
-      lastPointerX = e.clientX;
-      lastPointerY = e.clientY;
-      hasPointerCoords = true;
-    }
-  }
-
-  function isPointerStillInCapsule() {
-    if (!hasPointerCoords || document.hidden || !capsuleBtn.getBoundingClientRect) {
-      return false;
-    }
-    const r = capsuleBtn.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) return false;
-    let rightBound = r.right;
-    if (!topbarUpdateBtn.hasAttribute('hidden') && topbarUpdateBtn.getBoundingClientRect) {
-      const ur = topbarUpdateBtn.getBoundingClientRect();
-      if (ur.width > 0 && ur.height > 0) {
-        rightBound = Math.max(rightBound, ur.right);
-      }
-    }
-    return (
-      lastPointerX >= r.left - 1 &&
-      lastPointerX <= rightBound + 1 &&
-      lastPointerY >= r.top - 1 &&
-      lastPointerY <= r.bottom + 1
-    );
-  }
-
-  function isPointerInMultiZone() {
-    if (!hasPointerCoords || document.hidden || multiBtn.hasAttribute('hidden')) {
-      return false;
-    }
-    const bridgePad = multiOpen ? 12 : 1;
-    if (multiBtn.getBoundingClientRect) {
-      const mr = multiBtn.getBoundingClientRect();
-      if (
-        mr.width > 0 &&
-        mr.height > 0 &&
-        lastPointerX >= mr.left - 1 &&
-        lastPointerX <= mr.right + 1 &&
-        lastPointerY >= mr.top - bridgePad &&
-        lastPointerY <= mr.bottom + bridgePad
-      ) {
-        return true;
-      }
-    }
-    if (multiOpen && multiPanelEl.getBoundingClientRect) {
-      const pr = multiPanelEl.getBoundingClientRect();
-      if (
-        pr.width > 0 &&
-        pr.height > 0 &&
-        lastPointerX >= pr.left - 1 &&
-        lastPointerX <= pr.right + 1 &&
-        lastPointerY >= pr.top - 8 &&
-        lastPointerY <= pr.bottom + 12
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function scheduleMultiHoverClose() {
-    if (multiLeaveTimer) {
-      clearTimeout(multiLeaveTimer);
-    }
-    multiLeaveTimer = setTimeout(() => {
-      multiLeaveTimer = null;
-      if (disposed || multiPinned || !multiOpen) return;
-      let nativeHover = false;
-      try {
-        nativeHover = Boolean(
-          multiBtn.matches?.(':hover') || multiPanelEl.matches?.(':hover')
-        );
-      } catch {
-        nativeHover = false;
-      }
-      if (nativeHover || isPointerInMultiZone()) {
-        return;
-      }
-      setMultiOpen(false);
-    }, 90);
-  }
-
-  function inspectSessionInMonitor(cascadeId) {
-    if (!cascadeId || cascadeId === 'current') return;
-    uiStore.setState({
-      activeView: 'overview',
-      selectedAgentScope: 'all',
-      ctxInspectorAgentId: getDefaultCtxInspectorAgentId(
-        telemetryStore.getState().telemetry?.settings
-      ),
-    });
-    void selectConversation(cascadeId);
-    setMultiOpen(false);
-    setPopoverOpen(true);
-  }
-
-  // --- 1. 创建顶栏/输入框双胶囊 Shadow Host（左：多会话实时信息；右：单会话指标胶囊） ---
-  const capsuleHost = document.createElement('div');
-  capsuleHost.id = CAPSULE_HOST_ID;
-  capsuleHost.className = 'wm-capsule-host';
-  capsuleHost.setAttribute('data-dock', 'fixed');
-  capsuleHost.setAttribute('data-layout', layoutMode);
-  // 隔离冒泡事件，防止嵌入输入框工具栏时点击或回车误触外层编辑框聚焦或表单提交
-  capsuleHost.addEventListener?.('mousedown', (e) => e.stopPropagation?.());
-  capsuleHost.addEventListener?.('click', (e) => e.stopPropagation?.());
-  capsuleHost.addEventListener?.('keydown', (e) => {
-    if (e?.key !== 'Escape') {
-      e.stopPropagation?.();
-    }
-  });
-  const capsuleShadow = capsuleHost.attachShadow({ mode: 'open' });
-  attachShadowStyles(capsuleShadow, stylesCss, { slimCapsule: true });
-
-  // 左侧无边框多会话实时触发按钮（固定预占宽度，不随运行数跳动）
-  const multiDot = h('span', { className: 'wm-multi-dot' });
-  const multiLabel = h('span', { className: 'wm-multi-label', text: t('capsule.multiZero') });
-  const multiBtn = h(
-    'button',
-    {
-      type: 'button',
-      className: 'wm-multi-btn',
-      'aria-label': t('capsule.ariaMulti'),
-      'aria-expanded': 'false',
-      onClick: (e) => {
-        e.stopPropagation();
-        if (multiOpen && multiPinned) {
-          setMultiOpen(false);
-        } else {
-          setMultiOpen(true, { pinned: true });
-        }
-      },
-      onContextmenu: (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        void fetchTelemetry({ force: true });
-      },
-      onMouseenter: (e) => {
-        recordPointerCoords(e);
-        if (multiLeaveTimer) {
-          clearTimeout(multiLeaveTimer);
-          multiLeaveTimer = null;
-        }
-        if (!popoverOpen && !multiPinned) {
-          setMultiOpen(true, { pinned: false });
-        }
-      },
-      onMouseleave: (e) => {
-        recordPointerCoords(e);
-        if (!multiPinned) {
-          scheduleMultiHoverClose();
-        }
-      },
-    },
-    [multiDot, multiLabel]
-  );
-
-  // 构建可复用的预占胶囊槽位节点（由 CapsuleBarWidget 共享创建，支持 1..5 项动态槽位）
-  const capsuleSlots = [
-    createCapsuleSlotNode(0, 'tps'),
-    createCapsuleSlotNode(1, 'ttft'),
-    createCapsuleSlotNode(2, 'context'),
-    createCapsuleSlotNode(3, 'none'),
-    createCapsuleSlotNode(4, 'none'),
-  ];
-  const capsuleSeps = [
-    h('span', { className: 'wm-sep wm-sep-speed', 'data-sep-for-rank': '2' }),
-    h('span', { className: 'wm-sep wm-sep-quota', 'data-sep-for-rank': '3' }),
-    h('span', { className: 'wm-sep', 'data-sep-for-rank': '', hidden: true }),
-    h('span', { className: 'wm-sep', 'data-sep-for-rank': '', hidden: true }),
-  ];
-  let lastSlotCount = 3;
-  let lastShowMulti = true;
-  let lastShowUpdate = false;
-  let isTopbarUpdating = false;
-
-  const updateDot = h('span', { className: 'wm-update-dot', hidden: true });
-  const topbarUpdateIcon = createSvgIcon('arrow-down', { size: 10 });
-  const topbarUpdateLabel = h('span', {
-    className: 'wm-update-label',
-    text: t('capsule.newVersion'),
-  });
-  const topbarUpdateBtn = h(
-    'button',
-    {
-      type: 'button',
-      className: 'wm-update-btn',
-      hidden: true,
-      'aria-label': t('capsule.ariaUpdateTitle'),
-      title: t('capsule.ariaUpdateTitle'),
-      onClick: async (e) => {
-        e.stopPropagation();
-        if (isTopbarUpdating) return;
-        isTopbarUpdating = true;
-        patchClasses(topbarUpdateBtn, { 'is-updating': true });
-        patchSvgIcon(topbarUpdateIcon, 'refresh');
-        patchText(topbarUpdateLabel, t('capsule.updating'));
-        patchAttr(topbarUpdateBtn, 'disabled', true);
-        try {
-          const res = await triggerPluginUpdate();
-          if (!res?.ok) {
-            uiStore.setState({ activeView: 'settings' });
-            setPopoverOpen(true);
-          }
-        } catch {
-          uiStore.setState({ activeView: 'settings' });
-          setPopoverOpen(true);
-        } finally {
-          isTopbarUpdating = false;
-          patchClasses(topbarUpdateBtn, { 'is-updating': false });
-          patchSvgIcon(topbarUpdateIcon, 'arrow-down');
-          patchAttr(topbarUpdateBtn, 'disabled', false);
-          const cs = telemetryStore.getState().telemetry?.cloudStatus;
-          patchText(
-            topbarUpdateLabel,
-            cs?.latestPluginVersion ? `v${cs.latestPluginVersion}` : t('capsule.newVersion')
-          );
-        }
-      },
-      onMouseenter: (e) => {
-        recordPointerCoords(e);
-        if (hoverLeaveTimer) {
-          clearTimeout(hoverLeaveTimer);
-          hoverLeaveTimer = null;
-        }
-        if (!popoverOpen && !multiPinned) {
-          if (multiOpen) {
-            setMultiOpen(false);
-          }
-          setTooltipOpen(true);
-        }
-      },
-      onMouseleave: (e) => {
-        recordPointerCoords(e);
-        if (hoverLeaveTimer) {
-          clearTimeout(hoverLeaveTimer);
-        }
-        hoverLeaveTimer = setTimeout(() => {
-          hoverLeaveTimer = null;
-          if (disposed || popoverOpen) return;
-          let nativeHover = false;
-          try {
-            nativeHover = Boolean(
-              capsuleBtn.matches?.(':hover') || topbarUpdateBtn.matches?.(':hover')
-            );
-          } catch {
-            nativeHover = false;
-          }
-          if (nativeHover || isPointerStillInCapsule()) {
-            return;
-          }
-          setTooltipOpen(false);
-        }, 40);
-      },
-    },
-    [topbarUpdateIcon, topbarUpdateLabel]
-  );
-
-  const capsuleBtn = h(
-    'button',
-    {
-      type: 'button',
-      className: 'wm-capsule-btn',
-      'aria-label': t('capsule.ariaMonitor'),
-      'aria-expanded': 'false',
-      onClick: (e) => {
-        e.stopPropagation();
-        setPopoverOpen(!popoverOpen);
-      },
-      onContextmenu: (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        void fetchTelemetry({ force: true });
-      },
-      onMouseenter: (e) => {
-        recordPointerCoords(e);
-        if (hoverLeaveTimer) {
-          clearTimeout(hoverLeaveTimer);
-          hoverLeaveTimer = null;
-        }
-        if (!popoverOpen && !multiPinned) {
-          if (multiOpen) {
-            setMultiOpen(false);
-          }
-          setTooltipOpen(true);
-        }
-      },
-      onMouseleave: (e) => {
-        recordPointerCoords(e);
-        if (hoverLeaveTimer) {
-          clearTimeout(hoverLeaveTimer);
-        }
-        hoverLeaveTimer = setTimeout(() => {
-          hoverLeaveTimer = null;
-          if (disposed || popoverOpen) return;
-          let nativeHover = false;
-          try {
-            nativeHover = Boolean(
-              capsuleBtn.matches?.(':hover') || topbarUpdateBtn.matches?.(':hover')
-            );
-          } catch {
-            nativeHover = false;
-          }
-          if (nativeHover || isPointerStillInCapsule()) {
-            return;
-          }
-          setTooltipOpen(false);
-        }, 40);
-      },
-    },
-    [
-      capsuleSlots[0].el,
-      capsuleSeps[0],
-      capsuleSlots[1].el,
-      capsuleSeps[1],
-      capsuleSlots[2].el,
-      capsuleSeps[2],
-      capsuleSlots[3].el,
-      capsuleSeps[3],
-      capsuleSlots[4].el,
-      updateDot,
-    ]
-  );
-  capsuleShadow.appendChild(multiBtn);
-  capsuleShadow.appendChild(capsuleBtn);
-  capsuleShadow.appendChild(topbarUpdateBtn);
-
-  // --- 2. 创建 Body 顶层浮层 Portal Shadow Host ---
-  const portalHost = document.createElement('div');
-  portalHost.id = PORTAL_HOST_ID;
-  portalHost.className = 'wm-portal-host';
-  const portalShadow = portalHost.attachShadow({ mode: 'open' });
-  attachShadowStyles(portalShadow, stylesCss, { slimCapsule: false });
-
-  const initialSettings = telemetryStore.getState().telemetry?.settings;
-
-  // 悬停全景概览浮层（完全解耦至 widgetRegistry，由 hoverModules 动态驱动 0..4 个独立组件，零硬编码）
-  const hoverUpdateVerText = h('span', { text: t('capsule.hoverNewVerGeneric') });
-  const hoverUpdateHintText = h('span', {
-    className: 'wm-hover-update-hint',
-    text: t('capsule.hoverUpdateHintTopbarGeneric'),
-  });
-  const hoverUpdateBar = h(
-    'div',
-    {
-      className: 'wm-hover-update-bar',
-      hidden: true,
-    },
-    [
-      h('span', { className: 'wm-hover-update-left' }, [
-        createSvgIcon('arrow-down', { size: 11 }),
-        hoverUpdateVerText,
-      ]),
-      hoverUpdateHintText,
-    ]
-  );
-
-  const hoverWidgetsContainer = h('div', { className: 'wm-hover-widgets' });
-  const hoverWidgetHost = createDynamicWidgetHost({
-    containerEl: hoverWidgetsContainer,
-    mode: 'hover',
-    isVisibleFn: () => Boolean(tooltipOpen && !disposed),
-    initialModuleKeys: DEFAULT_CLIENT_HOVER_MODULES,
-    getCtxAgentId: () =>
-      resolveOverlayCtxInspectorAgentId(
-        telemetryStore.getState().telemetry,
-        uiStore.getState().ctxInspectorAgentId
-      ),
-  });
-
-  const hoverTipEl = h(
-    'div',
-    {
-      className: 'wm-hover-tip',
-      hidden: true,
-    },
-    [hoverUpdateBar, hoverWidgetsContainer]
-  );
-
-  // 左侧多会话实时看板浮层（受控复用 LiveActivityWidget，保持零硬编码与同一套计时器状态机）
-  const multiPinBadge = h('span', {
-    className: 'wm-pin-badge',
-    hidden: true,
-    text: t('multi.pinned'),
-  });
-  const multiRunningMetaEl = h('span', {
-    className: 'panel-meta text-mono',
-    text: t('multi.loading'),
-  });
-  const multiEmptyTextEl = h('span', { text: t('multi.empty') });
-  const multiEmptyEl = h('div', { className: 'wm-multi-empty' }, [
-    h('span', { className: 'wm-multi-empty-left' }, [
-      h('span', { className: 'wm-idle-dot' }),
-      multiEmptyTextEl,
-    ]),
-  ]);
-  const multiRunningWidget = LiveActivityWidget({
-    defaultExpandRunningSubs: true,
-    showSessionExtras: true,
-    isVisibleFn: () => Boolean(multiOpen && !document.hidden && !disposed),
-    onSelectSession: inspectSessionInMonitor,
-    onLayoutChange: () => {
-      if (multiOpen) {
-        patchClasses(multiPanelEl, { 'is-instant': true });
-        positionFloatingElements();
-      }
-    },
-  });
-
-  const multiTitleTextEl = h('span', { text: t('multi.title') });
-  const multiHeaderEl = h('div', { className: 'panel-header wm-multi-header' }, [
-    h('span', { className: 'panel-title' }, [
-      createSvgIcon('pulse', { size: 13 }),
-      multiTitleTextEl,
-      multiPinBadge,
-    ]),
-    multiRunningMetaEl,
-  ]);
-
-  const multiPanelEl = h(
-    'div',
-    {
-      className: 'wm-multi-panel',
-      role: 'dialog',
-      'aria-label': t('multi.ariaDialog'),
-      hidden: true,
-      onMouseenter: (e) => {
-        recordPointerCoords(e);
-        if (multiLeaveTimer) {
-          clearTimeout(multiLeaveTimer);
-          multiLeaveTimer = null;
-        }
-      },
-      onMouseleave: (e) => {
-        recordPointerCoords(e);
-        if (!multiPinned) {
-          scheduleMultiHoverClose();
-        }
-      },
-    },
-    [multiHeaderEl, multiEmptyEl, multiRunningWidget.el]
-  );
-
-  // 完整四标签悬浮容器（首次打开主弹窗时按需懒挂载 App，彻底消除宿主窗口冷启动开销）
-  uiStore.setState({ monitorVisible: false });
-  let appInstance = null;
-  const popoverEl = h(
-    'div',
-    {
-      className: 'wm-popover-panel',
-      role: 'dialog',
-      'aria-label': t('capsule.ariaMonitor'),
-      hidden: true,
-    },
-    []
-  );
-
-  function ensureAppMounted() {
-    if (!appInstance) {
-      appInstance = App();
-      popoverEl.appendChild(appInstance.el);
-    }
-    return appInstance;
-  }
-
-  function syncPortalAppearance(settings) {
-    applyAppearanceToRoot(capsuleHost, settings, { includeFontScale: false });
-    applyAppearanceToRoot(portalHost, settings, { includeFontScale: true });
-    const scaleKey = normalizeClientFontScale(settings?.fontScale);
-    const isModernUi = resolveSettingsModernUi(settings);
-    const colorScheme = portalHost.getAttribute?.('data-color-scheme') || 'light';
-    for (const el of [popoverEl, hoverTipEl, multiPanelEl]) {
-      if (el.getAttribute?.('data-font-scale') !== scaleKey) {
-        el.setAttribute?.('data-font-scale', scaleKey);
-      }
-      if (el.getAttribute?.('data-color-scheme') !== colorScheme) {
-        el.setAttribute?.('data-color-scheme', colorScheme);
-      }
-      if (isModernUi) {
-        if (el.getAttribute?.('data-modern-ui') !== 'true') {
-          el.setAttribute?.('data-modern-ui', 'true');
-        }
-      } else if (el.hasAttribute?.('data-modern-ui')) {
-        el.removeAttribute?.('data-modern-ui');
-      }
-    }
-  }
-
-  portalShadow.appendChild(multiPanelEl);
-  portalShadow.appendChild(hoverTipEl);
-  portalShadow.appendChild(popoverEl);
-  syncPortalAppearance(initialSettings);
-  (document.body || document.documentElement).appendChild(portalHost);
-
-  // --- 3. 几何测量、IDE 主题桥接、顶栏停靠与防溢出定位 ---
-  let patchedActionToolbar = null;
-  let patchedActionToolbarPrevMargin = '';
-  let observedWorkbench = null;
-  let themeObserver = null;
-  const mirroredThemeVars = new Map();
-  const mirroredTypographyVars = new Map();
-
-  function isUsableHostFontStack(raw) {
-    const val = String(raw || '').trim();
-    if (!val) return false;
-    const bare = val.replace(/["']/g, '').trim();
-    return !/^(?:initial|inherit|unset|revert|serif|sans-serif|monospace|times new roman|arial)$/i.test(
-      bare
-    );
-  }
-
-  function syncHostTypographyVars(rootCs, bodyCs, wbCs) {
-    const readProp = (cs, prop, fallbackKey = '') => {
-      if (!cs) return '';
-      const v = String(cs.getPropertyValue?.(prop) || (fallbackKey ? cs[fallbackKey] : '') || '').trim();
-      return isUsableHostFontStack(v) ? v : '';
-    };
-    const hostFontSans =
-      readProp(rootCs, '--font-sans') ||
-      readProp(bodyCs, '--font-sans') ||
-      readProp(wbCs, '--vscode-font-family') ||
-      readProp(bodyCs, 'font-family', 'fontFamily') ||
-      readProp(rootCs, 'font-family', 'fontFamily');
-    const hostFontMono =
-      readProp(rootCs, '--font-mono') ||
-      readProp(bodyCs, '--font-mono') ||
-      readProp(wbCs, '--vscode-editor-font-family') ||
-      readProp(rootCs, '--font-code');
-
-    for (const [cssVar, val] of [
-      ['--font-sans', hostFontSans],
-      ['--font-mono', hostFontMono],
-    ]) {
-      const prevVal = mirroredTypographyVars.get(cssVar) || '';
-      if (val) {
-        if (prevVal !== val) {
-          portalHost.style.setProperty?.(cssVar, val);
-          mirroredTypographyVars.set(cssVar, val);
-        }
-      } else if (prevVal) {
-        if (typeof portalHost.style.removeProperty === 'function') {
-          portalHost.style.removeProperty(cssVar);
-        } else {
-          portalHost.style.setProperty?.(cssVar, '');
-        }
-        mirroredTypographyVars.delete(cssVar);
-      }
-    }
-  }
-
-  function restorePatchedActionToolbar() {
-    if (!patchedActionToolbar) return;
-    try {
-      if (patchedActionToolbar.style) {
-        patchedActionToolbar.style.marginLeft = patchedActionToolbarPrevMargin;
-      }
-    } catch {
-      // 忽略还原宿主工具栏边距异常
-    }
-    patchedActionToolbar = null;
-    patchedActionToolbarPrevMargin = '';
-  }
-
-  function syncWorkbenchThemeVars() {
-    if (disposed) return null;
-    try {
-      if (
-        typeof document === 'undefined' ||
-        typeof document.querySelector !== 'function' ||
-        typeof window.getComputedStyle !== 'function'
-      ) {
-        return null;
-      }
-      const workbenchEl = document.querySelector('.monaco-workbench');
-      const rootCs = document.documentElement
-        ? window.getComputedStyle(document.documentElement)
-        : null;
-      const bodyCs = document.body ? window.getComputedStyle(document.body) : null;
-      const wbOnlyCs = workbenchEl ? window.getComputedStyle(workbenchEl) : null;
-      syncHostTypographyVars(rootCs, bodyCs, wbOnlyCs);
-      const nativeRootBg = String(
-        rootCs?.getPropertyValue?.('--background') ||
-          bodyCs?.getPropertyValue?.('--background') ||
-          ''
-      ).trim();
-      if (nativeRootBg) {
-        if (mirroredThemeVars.size > 0) {
-          for (const k of mirroredThemeVars.keys()) {
-            portalHost.style.removeProperty?.(k);
-            capsuleHost.style.removeProperty?.(k);
-          }
-          mirroredThemeVars.clear();
-        }
-        return workbenchEl || document.documentElement || null;
-      }
-
-      const themeSourceEl = workbenchEl || document.documentElement || document.body;
-      if (!themeSourceEl) return null;
-      const wbCs = window.getComputedStyle(themeSourceEl);
-      const pick = (...names) => {
-        for (const name of names) {
-          const val = String(wbCs?.getPropertyValue?.(name) || '').trim();
-          if (val) return val;
-        }
-        return '';
-      };
-
-      const nextVars = [
-        [
-          '--background',
-          pick('--vscode-sideBar-background', '--vscode-editor-background', '--vscode-panel-background'),
-        ],
-        [
-          '--card',
-          pick(
-            '--vscode-editorWidget-background',
-            '--vscode-sideBar-background',
-            '--vscode-editor-background'
-          ),
-        ],
-        ['--foreground', pick('--vscode-foreground', '--vscode-editor-foreground')],
-        [
-          '--muted-foreground',
-          pick('--vscode-descriptionForeground', '--vscode-sideBarTitle-foreground'),
-        ],
-        [
-          '--border',
-          pick(
-            '--vscode-widget-border',
-            '--vscode-panel-border',
-            '--vscode-commandCenter-border',
-            '--vscode-contrastBorder'
-          ),
-        ],
-        [
-          '--primary',
-          pick('--vscode-textLink-foreground', '--vscode-button-background', '--vscode-focusBorder'),
-        ],
-        ['--destructive', pick('--vscode-errorForeground', '--vscode-editorError-foreground')],
-      ];
-
-      for (const [cssVar, val] of nextVars) {
-        const prevVal = mirroredThemeVars.get(cssVar) || '';
-        if (val) {
-          if (prevVal !== val) {
-            portalHost.style.setProperty?.(cssVar, val);
-            capsuleHost.style.setProperty?.(cssVar, val);
-            mirroredThemeVars.set(cssVar, val);
-          }
-        } else if (prevVal) {
-          if (typeof portalHost.style.removeProperty === 'function') {
-            portalHost.style.removeProperty(cssVar);
-          } else {
-            portalHost.style.setProperty?.(cssVar, '');
-          }
-          if (typeof capsuleHost.style.removeProperty === 'function') {
-            capsuleHost.style.removeProperty(cssVar);
-          } else {
-            capsuleHost.style.setProperty?.(cssVar, '');
-          }
-          mirroredThemeVars.delete(cssVar);
-        }
-      }
-      return themeSourceEl;
-    } catch {
-      return null;
-    }
-  }
-
-  function ensureWorkbenchThemeObserved() {
-    const wb = syncWorkbenchThemeVars();
-    syncPortalAppearance(telemetryStore.getState().telemetry?.settings);
-    if (wb && wb !== observedWorkbench && themeObserver) {
-      observedWorkbench = wb;
-      try {
-        themeObserver.observe(wb, { attributes: true, attributeFilter: ['class', 'style'] });
-      } catch {
-        // 忽略工作台属性观察异常
-      }
-    }
-  }
-
-  function resolveRuntimeDockTarget() {
-    return resolveActiveDockTarget({
-      capsuleNode: capsuleHost,
-      portalNode: portalHost,
-      patchedNode: patchedActionToolbar,
-    });
-  }
-
-  function isDockPlacementSynced(dock) {
-    const curDockAttr = capsuleHost.getAttribute('data-dock');
-    if (!capsuleHost.isConnected || !portalHost.isConnected) return false;
-    if (!dock) {
-      if (isIdeExtensionChatFrame()) {
-        return curDockAttr === 'pending-composer' && capsuleHost.style.display === 'none';
-      }
-      return curDockAttr === 'fixed';
-    }
-    if (capsuleHost.style.display === 'none') return false;
-    if (!dock.targetContainer?.contains?.(capsuleHost) || curDockAttr !== dock.kind) return false;
-    if (dock.kind === 'composer') {
-      if (dock.anchorNode) {
-        if (!isImmediatelyBeforeNode(capsuleHost, dock.anchorNode)) return false;
-      } else {
-        const lastEl =
-          dock.targetContainer.lastElementChild !== undefined
-            ? dock.targetContainer.lastElementChild
-            : dock.targetContainer.children?.[dock.targetContainer.children.length - 1] ||
-              dock.targetContainer.lastChild;
-        if (lastEl !== capsuleHost) return false;
-      }
-    }
-    return true;
-  }
-
-  const isMac = () => isMacHostPlatform(telemetryStore.getState().telemetry);
-
-  function updateFixedFallbackPosition() {
-    const dockMode = capsuleHost.getAttribute('data-dock');
-    if (dockMode === 'flow' || dockMode === 'ide-titlebar' || dockMode === 'composer') {
-      capsuleHost.style.top = '';
-      capsuleHost.style.right = '';
-      return;
-    }
-    try {
-      const vw = Number(window.innerWidth || 1280);
-      const minRight = isMac() ? 12 : 144;
-      let rightOffset = minRight;
-      const anchor = findNativeTopRightAnchor();
-      if (anchor?.getBoundingClientRect) {
-        const r = anchor.getBoundingClientRect();
-        if (r.width > 0 && r.left > 0 && r.left < vw) {
-          rightOffset = Math.max(minRight, Math.ceil(vw - r.left + 6));
-        }
-      }
-      capsuleHost.style.top = '7px';
-      capsuleHost.style.right = `${rightOffset}px`;
-    } catch {
-      // 忽略回退坐标计算异常
-    }
-  }
-
-  function syncCapsuleOsAttr() {
-    const nextOs = isMac() ? 'mac' : 'default';
-    if (capsuleHost.getAttribute('data-os') !== nextOs) {
-      patchAttr(capsuleHost, 'data-os', nextOs);
-      if (capsuleHost.getAttribute('data-dock') === 'fixed') {
-        updateFixedFallbackPosition();
-      }
-    }
-  }
-
-  function measureAvailableTitlebarWidth(dockTarget) {
-    try {
-      const titlebar = dockTarget?.titlebar || null;
-      if (dockTarget?.kind === 'composer' && titlebar?.getBoundingClientRect) {
-        const cRect = titlebar.getBoundingClientRect();
-        const aRect = dockTarget.anchorNode?.getBoundingClientRect?.();
-        if (cRect.width > 0) {
-          const leftEdge =
-            Number.isFinite(dockTarget.leftClusterRightEdge) &&
-            dockTarget.leftClusterRightEdge > cRect.left + 12
-              ? dockTarget.leftClusterRightEdge
-              : cRect.left + 12;
-          const leftOccupied = Math.max(12, leftEdge - cRect.left);
-          if (aRect && aRect.width > 0) {
-            const rightOccupied = Math.max(aRect.width + 8, cRect.right - aRect.left);
-            return cRect.width - leftOccupied - rightOccupied - 16;
-          }
-          if (!dockTarget.anchorNode) {
-            return cRect.width - leftOccupied - 28;
-          }
-        }
-      }
-
-      if (dockTarget?.kind === 'ide-titlebar' && titlebar?.getBoundingClientRect) {
-        const tbRect = titlebar.getBoundingClientRect();
-        if (tbRect.width > 0) {
-          let leftContentWidth = 12;
-          const leftGroup =
-            titlebar.querySelector?.(':scope > .titlebar-left') ||
-            titlebar.querySelector?.('.titlebar-left');
-          if (leftGroup) {
-            let leftSum = 0;
-            if (typeof window.getComputedStyle === 'function') {
-              leftSum += parseFloat(window.getComputedStyle(leftGroup).paddingLeft) || 0;
-            }
-            if (leftGroup.children) {
-              for (const child of leftGroup.children) {
-                if (child?.getBoundingClientRect) {
-                  leftSum += Math.max(0, child.getBoundingClientRect().width);
-                }
-              }
-            }
-            leftContentWidth = Math.min(Math.round(tbRect.width * 0.45), Math.max(12, leftSum));
-          }
-
-          let minCenterWidth = 0;
-          const centerGroup =
-            titlebar.querySelector?.(':scope > .titlebar-center') ||
-            titlebar.querySelector?.('.titlebar-center');
-          if (centerGroup?.getBoundingClientRect) {
-            const cr = centerGroup.getBoundingClientRect();
-            if (cr.width > 0 && cr.height > 0) {
-              minCenterWidth = Math.min(220, Math.ceil(cr.width));
-            }
-          }
-
-          let rightSiblingsWidth = 0;
-          let hasVisibleWindowControls = false;
-          const rightGroup = dockTarget.targetContainer;
-          if (rightGroup?.children) {
-            for (const child of rightGroup.children) {
-              if (child === capsuleHost || !child?.getBoundingClientRect) continue;
-              const cw = Math.max(0, child.getBoundingClientRect().width);
-              rightSiblingsWidth += cw;
-              if (cw > 0 && child.classList?.contains?.('window-controls-container')) {
-                hasVisibleWindowControls = true;
-              }
-            }
-          }
-          if (navigator?.windowControlsOverlay?.visible) {
-            const wcoRect = navigator.windowControlsOverlay.getTitlebarAreaRect?.();
-            if (wcoRect && wcoRect.width > 0) {
-              if (!hasVisibleWindowControls && tbRect.right > wcoRect.right + 4) {
-                rightSiblingsWidth += tbRect.right - wcoRect.right;
-              }
-              const leftOverlayInset = wcoRect.left - tbRect.left;
-              if (leftOverlayInset > leftContentWidth) {
-                leftContentWidth = Math.min(
-                  Math.round(tbRect.width * 0.45),
-                  Math.ceil(leftOverlayInset)
-                );
-              }
-            }
-          }
-
-          return tbRect.width - leftContentWidth - minCenterWidth - rightSiblingsWidth - 28;
-        }
-      }
-
-      if (titlebar?.getBoundingClientRect) {
-        const tbRect = titlebar.getBoundingClientRect();
-        if (tbRect.width > 0) {
-          const titleEl = titlebar.firstElementChild;
-          const titleInner = titleEl?.firstElementChild;
-          const macTrafficReserve = isMac() ? 80 : 168;
-          const contentStart = titleInner?.getBoundingClientRect
-            ? Math.max(8, titleInner.getBoundingClientRect().left - tbRect.left)
-            : tbRect.left < macTrafficReserve
-              ? macTrafficReserve - tbRect.left
-              : 12;
-          const minTitleWidth = 180;
-          let siblingButtonsWidth = 64;
-          let rightPad = 8;
-          const rightGroup = capsuleHost.parentElement;
-          if (rightGroup && rightGroup !== titlebar) {
-            const auxOpen =
-              typeof document.querySelector === 'function' &&
-              Boolean(document.querySelector('[data-testid="aux-pane-sash"]'));
-            const root =
-              typeof document.querySelector === 'function'
-                ? document.querySelector('div.h-screen.w-screen')
-                : null;
-            const rightClusterVar =
-              root?.style?.getPropertyValue?.('--right-cluster-width')?.trim() || '';
-            if (auxOpen) {
-              rightPad = 8;
-            } else if (rightClusterVar) {
-              rightPad = Math.max(8, (parseFloat(rightClusterVar) || 44) - 4);
-            } else if (typeof window.getComputedStyle === 'function') {
-              rightPad = parseFloat(window.getComputedStyle(rightGroup).paddingRight) || 0;
-            }
-            if (rightGroup.children) {
-              let sum = 0;
-              for (const child of rightGroup.children) {
-                if (child !== capsuleHost && child.getBoundingClientRect) {
-                  sum += child.getBoundingClientRect().width;
-                }
-              }
-              if (sum > 0) siblingButtonsWidth = sum + 8;
-            }
-          }
-          return tbRect.width - contentStart - minTitleWidth - rightPad - siblingButtonsWidth;
-        }
-      }
-      if (window.innerWidth) {
-        return window.innerWidth - 360;
-      }
-    } catch {
-      // 忽略测量异常
-    }
-    return 320;
-  }
-
-  function positionFloatingElements() {
-    if (disposed || !capsuleBtn.getBoundingClientRect) return;
-    try {
-      const bRect = capsuleBtn.getBoundingClientRect();
-      if (bRect.width === 0 && bRect.height === 0) return;
-      const vw = Number(window.innerWidth || 1280);
-      const vh = Number(window.innerHeight || 800);
-      const navRight = getLeftSidebarRightEdge(vw);
-      const minLeft = navRight > 0 ? Math.max(12, navRight + 12) : 12;
-      const curSettings = telemetryStore.getState().telemetry?.settings;
-      const panelScale =
-        PANEL_SCALE_FACTORS[normalizeClientFontScale(curSettings?.fontScale)] ?? 1;
-      const defaultCardW = Math.min(
-        Math.round(FLOATING_CARD_WIDTH * panelScale),
-        Math.max(280, vw - 24)
-      );
-      const defaultMultiW = Math.min(
-        Math.round(MULTI_PANEL_WIDTH * panelScale),
-        Math.max(280, vw - 24)
-      );
-      const isDockComposer = capsuleHost.getAttribute('data-dock') === 'composer';
-
-      if (multiOpen) {
-        const mRect = multiBtn.getBoundingClientRect?.() || bRect;
-        const anchorRect = mRect.width > 0 || mRect.height > 0 ? mRect : bRect;
-        const rawW =
-          Number(multiPanelEl.offsetWidth) ||
-          Number(multiPanelEl.getBoundingClientRect?.().width) ||
-          defaultMultiW;
-        const panelW = Math.min(rawW, Math.max(280, vw - minLeft - 12));
-        const panelH =
-          Number(multiPanelEl.offsetHeight) ||
-          Number(multiPanelEl.getBoundingClientRect?.().height) ||
-          320;
-        const spaceBelowMulti = vh - anchorRect.bottom - 12;
-        const spaceAboveMulti = anchorRect.top - 16;
-        const openMultiAbove =
-          (isDockComposer && spaceAboveMulti > spaceBelowMulti) ||
-          (anchorRect.bottom + 6 + panelH > vh - 8 && spaceAboveMulti > spaceBelowMulti);
-
-        let top;
-        let maxMultiH;
-        if (openMultiAbove) {
-          maxMultiH = Math.max(180, Math.floor(anchorRect.top - 20));
-          multiPanelEl.style.maxHeight = `${maxMultiH}px`;
-          const effMultiH = Math.min(Number(multiPanelEl.offsetHeight) || panelH, maxMultiH);
-          top = Math.max(12, Math.round(anchorRect.top - effMultiH - 8));
-        } else {
-          top = Math.max(38, Math.round(anchorRect.bottom + 6));
-          maxMultiH = Math.max(240, vh - top - 12);
-          multiPanelEl.style.maxHeight = `${maxMultiH}px`;
-        }
-        patchClasses(multiPanelEl, { 'is-above': openMultiAbove });
-        let left = Math.round(anchorRect.left);
-        left = Math.min(left, vw - panelW - 12);
-        left = Math.max(minLeft, left);
-        multiPanelEl.style.top = `${top}px`;
-        multiPanelEl.style.left = `${left}px`;
-      }
-
-      const rightAnchorEdge =
-        !topbarUpdateBtn.hasAttribute('hidden') && topbarUpdateBtn.getBoundingClientRect
-          ? Math.max(bRect.right, topbarUpdateBtn.getBoundingClientRect().right || 0)
-          : bRect.right;
-
-      if (popoverOpen) {
-        const maxPopCardW = Math.max(280, vw - minLeft - 12);
-        const popWidthMode = normalizeClientPopoverWidthMode(curSettings?.popoverWidthMode);
-        let desiredPopW = Math.min(Math.round(POPOVER_BASE_WIDTH * panelScale), maxPopCardW);
-        if (popWidthMode === 'custom') {
-          desiredPopW = Math.min(
-            normalizeClientPopoverWidth(curSettings?.popoverWidth),
-            maxPopCardW
-          );
-        } else if (typeof popoverEl.querySelectorAll === 'function') {
-          const panes = popoverEl.querySelectorAll('.table-viewport.is-step-table');
-          for (const pane of panes) {
-            let anc = pane;
-            let inHiddenTree = false;
-            while (anc && anc !== popoverEl) {
-              if (anc.hasAttribute?.('hidden')) {
-                inHiddenTree = true;
-                break;
-              }
-              anc = anc.parentElement || anc.parentNode;
-            }
-            if (inHiddenTree) continue;
-            const tableEl = pane.querySelector?.('.steps-data-table') || pane.firstElementChild;
-            if (!tableEl) continue;
-            const paneClientW = Number(pane.clientWidth || 0);
-            const curPopW = Number(
-              popoverEl.offsetWidth ||
-                popoverEl.getBoundingClientRect?.().width ||
-                POPOVER_BASE_WIDTH
-            );
-            let naturalTableW = 0;
-            if (tableEl.style) {
-              const prevW = tableEl.style.width || '';
-              tableEl.style.width = 'max-content';
-              naturalTableW = Math.ceil(
-                Number(
-                  tableEl.getBoundingClientRect?.().width ||
-                    tableEl.scrollWidth ||
-                    tableEl.offsetWidth ||
-                    0
-                )
-              );
-              tableEl.style.width = prevW;
-            } else {
-              naturalTableW = Math.ceil(Number(tableEl.scrollWidth || tableEl.offsetWidth || 0));
-            }
-            if (naturalTableW > 0) {
-              const chromeW =
-                paneClientW > 0 && curPopW >= paneClientW
-                  ? Math.max(24, curPopW - paneClientW)
-                  : 34;
-              desiredPopW = Math.max(
-                desiredPopW,
-                Math.min(POPOVER_MAX_AUTO_WIDTH, maxPopCardW, naturalTableW + chromeW + 4)
-              );
-            }
-          }
-        }
-        popoverEl.style.setProperty?.('--wm-popover-w', `${desiredPopW}px`);
-        popoverEl.style.width = `${desiredPopW}px`;
-
-        const rawW =
-          Number(popoverEl.offsetWidth) ||
-          Number(popoverEl.getBoundingClientRect?.().width) ||
-          desiredPopW;
-        const panelW = Math.min(rawW, maxPopCardW);
-        const spaceBelowPop = vh - bRect.bottom - 12;
-        const spaceAbovePop = bRect.top - 16;
-        const openPopAbove =
-          (isDockComposer && spaceAbovePop > spaceBelowPop) ||
-          (spaceBelowPop < 360 && spaceAbovePop > spaceBelowPop);
-
-        let top;
-        if (openPopAbove) {
-          const maxPopH = Math.max(240, Math.floor(bRect.top - 20));
-          const targetPopH = Math.min(588, maxPopH);
-          popoverEl.style.height = `${targetPopH}px`;
-          popoverEl.style.maxHeight = `${maxPopH}px`;
-          const actualPopH = Math.min(Number(popoverEl.offsetHeight) || targetPopH, maxPopH);
-          top = Math.max(12, Math.round(bRect.top - actualPopH - 8));
-        } else {
-          popoverEl.style.height = '';
-          top = Math.max(38, Math.min(vh - 140, Math.round(bRect.bottom + 6)));
-          popoverEl.style.maxHeight = `${Math.max(240, vh - top - 12)}px`;
-        }
-        patchClasses(popoverEl, { 'is-above': openPopAbove });
-        let left = Math.round(rightAnchorEdge - panelW);
-        left = Math.min(left, vw - panelW - 12);
-        left = Math.max(minLeft, left);
-        popoverEl.style.top = `${top}px`;
-        popoverEl.style.left = `${left}px`;
-      }
-
-      if (tooltipOpen && !popoverOpen && !multiOpen) {
-        const rawW =
-          Number(hoverTipEl.offsetWidth) ||
-          Number(hoverTipEl.getBoundingClientRect?.().width) ||
-          defaultCardW;
-        const tipW = Math.min(rawW, Math.max(280, vw - minLeft - 12));
-        const tipH =
-          Number(hoverTipEl.offsetHeight) ||
-          Number(hoverTipEl.getBoundingClientRect?.().height) ||
-          480;
-        const spaceBelowTip = vh - bRect.bottom - 12;
-        const spaceAboveTip = bRect.top - 16;
-        const openTipAbove =
-          (isDockComposer && spaceAboveTip > spaceBelowTip) ||
-          (bRect.bottom + 6 + tipH > vh - 8 && spaceAboveTip > spaceBelowTip);
-
-        let top;
-        if (openTipAbove) {
-          const maxTipH = Math.max(220, Math.floor(bRect.top - 20));
-          hoverTipEl.style.maxHeight = `${maxTipH}px`;
-          const effTipH = Math.min(Number(hoverTipEl.offsetHeight) || tipH, maxTipH);
-          top = Math.max(12, Math.round(bRect.top - effTipH - 8));
-        } else {
-          top = Math.max(38, Math.round(bRect.bottom + 6));
-          hoverTipEl.style.maxHeight = `${Math.max(240, vh - top - 12)}px`;
-        }
-        patchClasses(hoverTipEl, { 'is-above': openTipAbove });
-        let left = Math.round(rightAnchorEdge - tipW);
-        left = Math.min(left, vw - tipW - 12);
-        left = Math.max(minLeft, left);
-        hoverTipEl.style.top = `${top}px`;
-        hoverTipEl.style.left = `${left}px`;
-      }
-    } catch {
-      // 忽略定位异常
-    }
-  }
-
-  function updateResponsiveLayout(dockOverride = undefined) {
-    if (disposed) return;
-    const dockTarget = dockOverride === undefined ? resolveRuntimeDockTarget() : dockOverride;
-    const avail = measureAvailableTitlebarWidth(dockTarget);
-    const curTel = telemetryStore.getState().telemetry;
-    const showMulti = curTel?.settings?.showTopbarMultiSession !== false;
-    const curUpdateMode = normalizeClientUpdateMode(
-      curTel?.settings?.pluginUpdateMode,
-      curTel?.settings?.autoUpdatePlugin
-    );
-    const hasUpdate = Boolean(curTel?.cloudStatus?.updateAvailable) && curUpdateMode !== 'off';
-    const slotCount = normalizeClientTopbarSlots(curTel?.settings?.topbarCapsuleSlots).length;
-    const nextMode = computeCapsuleLayoutMode(avail, layoutMode, {
-      showMulti,
-      hasUpdate,
-      slotCount,
-    });
-    if (nextMode !== layoutMode) {
-      layoutMode = nextMode;
-      capsuleHost.setAttribute('data-layout', layoutMode);
-    }
-    if (capsuleHost.getAttribute('data-dock') === 'fixed') {
-      updateFixedFallbackPosition();
-    }
-    if (popoverOpen || tooltipOpen || multiOpen) {
-      positionFloatingElements();
-    }
-  }
-
-  let resizeObserver = null;
-
-  function ensureCapsuleDocked() {
-    if (disposed) return false;
-    const bodyOrDoc = document.body || document.documentElement;
-    if (bodyOrDoc && !portalHost.isConnected) {
-      bodyOrDoc.appendChild(portalHost);
-    }
-    syncCapsuleOsAttr();
-    ensureWorkbenchThemeObserved();
-
-    const dockTarget = resolveRuntimeDockTarget();
-    if (dockTarget) {
-      if (capsuleHost.style.display === 'none') {
-        capsuleHost.style.display = '';
-      }
-      const { kind, titlebar, targetContainer, actionToolbar } = dockTarget;
-      if (kind === 'composer') {
-        if (patchedActionToolbar !== actionToolbar) {
-          restorePatchedActionToolbar();
-          if (actionToolbar?.style) {
-            patchedActionToolbar = actionToolbar;
-            patchedActionToolbarPrevMargin = actionToolbar.style.marginLeft || '';
-            actionToolbar.style.marginLeft = '0px';
-          }
-        }
-        if (dockTarget.anchorNode) {
-          if (
-            (capsuleHost.parentElement || capsuleHost.parentNode) !== targetContainer ||
-            !isImmediatelyBeforeNode(capsuleHost, dockTarget.anchorNode)
-          ) {
-            targetContainer.insertBefore(capsuleHost, dockTarget.anchorNode);
-          }
-        } else {
-          const lastEl =
-            targetContainer.lastElementChild !== undefined
-              ? targetContainer.lastElementChild
-              : targetContainer.children?.[targetContainer.children.length - 1] ||
-                targetContainer.lastChild;
-          if (
-            (capsuleHost.parentElement || capsuleHost.parentNode) !== targetContainer ||
-            lastEl !== capsuleHost
-          ) {
-            targetContainer.appendChild(capsuleHost);
-          }
-        }
-        patchAttr(capsuleHost, 'data-dock', 'composer');
-        patchAttr(
-          capsuleHost,
-          'data-composer-push',
-          dockTarget.needsAutoMarginTransfer ? '1' : null
-        );
-      } else if (kind === 'ide-titlebar') {
-        if (patchedActionToolbar !== actionToolbar) {
-          restorePatchedActionToolbar();
-          if (actionToolbar?.style) {
-            patchedActionToolbar = actionToolbar;
-            patchedActionToolbarPrevMargin = actionToolbar.style.marginLeft || '';
-            actionToolbar.style.marginLeft = '0px';
-          }
-        }
-        if (capsuleHost.parentElement !== targetContainer || targetContainer.firstChild !== capsuleHost) {
-          if (targetContainer.firstChild) {
-            targetContainer.insertBefore(capsuleHost, targetContainer.firstChild);
-          } else {
-            targetContainer.appendChild(capsuleHost);
-          }
-        }
-        patchAttr(capsuleHost, 'data-dock', 'ide-titlebar');
-        patchAttr(capsuleHost, 'data-composer-push', null);
-      } else {
-        restorePatchedActionToolbar();
-        if (capsuleHost.parentElement !== targetContainer) {
-          if (targetContainer.firstChild && targetContainer !== titlebar) {
-            targetContainer.insertBefore(capsuleHost, targetContainer.firstChild);
-          } else {
-            targetContainer.appendChild(capsuleHost);
-          }
-        }
-        patchAttr(capsuleHost, 'data-dock', 'flow');
-        patchAttr(capsuleHost, 'data-composer-push', null);
-      }
-      if (capsuleHost.style.top) capsuleHost.style.top = '';
-      if (capsuleHost.style.right) capsuleHost.style.right = '';
-
-      if (observedTitlebar !== titlebar) {
-        observedTitlebar = titlebar;
-        try {
-          if (resizeObserver) {
-            resizeObserver.disconnect();
-            resizeObserver.observe(titlebar);
-            if (document.body) resizeObserver.observe(document.body);
-          }
-        } catch {
-          // 忽略观察器异常
-        }
-      }
-    } else if (isIdeExtensionChatFrame()) {
-      restorePatchedActionToolbar();
-      if (popoverOpen) setPopoverOpen(false);
-      if (multiOpen) setMultiOpen(false);
-      if (tooltipOpen) setTooltipOpen(false);
-      if (bodyOrDoc && (capsuleHost.parentElement || capsuleHost.parentNode) !== bodyOrDoc) {
-        bodyOrDoc.appendChild(capsuleHost);
-      }
-      capsuleHost.style.display = 'none';
-      patchAttr(capsuleHost, 'data-dock', 'pending-composer');
-      patchAttr(capsuleHost, 'data-composer-push', null);
-    } else if (bodyOrDoc) {
-      if (capsuleHost.style.display === 'none') {
-        capsuleHost.style.display = '';
-      }
-      restorePatchedActionToolbar();
-      if (capsuleHost.parentElement !== bodyOrDoc) {
-        bodyOrDoc.appendChild(capsuleHost);
-      }
-      patchAttr(capsuleHost, 'data-dock', 'fixed');
-      patchAttr(capsuleHost, 'data-composer-push', null);
-      updateFixedFallbackPosition();
-    }
-
-    updateResponsiveLayout(dockTarget);
-    return Boolean(capsuleHost.isConnected && portalHost.isConnected);
-  }
-
-  function scheduleDockSync() {
-    if (disposed) return;
-    if (typeof requestAnimationFrame === 'function') {
-      if (dockRafId) return;
-      dockRafId = requestAnimationFrame(() => {
-        dockRafId = 0;
-        ensureCapsuleDocked();
-      });
-    } else {
-      ensureCapsuleDocked();
-    }
-  }
-
-  function refreshActiveViewScrollbars() {
-    if (!appInstance) return;
-    const activeView = uiStore.getState().activeView;
-    const refs = appInstance.refs;
-    if (activeView === 'overview') {
-      refs?.overviewView?.refs?.viewScrollbar?.refresh();
-    } else if (activeView === 'consumption') {
-      refs?.consumptionView?.refs?.viewScrollbar?.refresh();
-    } else if (activeView === 'steps') {
-      refs?.stepsView?.refs?.refreshStepTableViewport?.();
-      refs?.stepsView?.refs?.stepsScroll?.refresh();
-      refs?.stepsView?.refs?.modelsScroll?.refresh();
-    } else if (activeView === 'settings') {
-      refs?.settingsView?.refs?.viewScrollbar?.refresh();
-    }
-  }
-
-  function setMultiOpen(nextOpen, { pinned = false, instant = false } = {}) {
-    const targetOpen = Boolean(nextOpen);
-    if (targetOpen && multiLeaveTimer) {
-      clearTimeout(multiLeaveTimer);
-      multiLeaveTimer = null;
-    }
-    if (targetOpen) {
-      setTooltipOpen(false);
-      if (pinned && popoverOpen) {
-        setPopoverOpen(false);
-      }
-    }
-    const nextPinned = targetOpen ? Boolean(pinned) : false;
-    const stateChanged = multiOpen !== targetOpen || multiPinned !== nextPinned;
-    multiOpen = targetOpen;
-    multiPinned = nextPinned;
-    patchClasses(multiBtn, { 'is-open': multiOpen && multiPinned });
-    patchAttr(multiBtn, 'aria-expanded', multiOpen ? 'true' : 'false');
-    patchAttr(multiPinBadge, 'hidden', !multiPinned);
-    if (!stateChanged) return;
-    patchClasses(multiPanelEl, { 'is-instant': Boolean(instant && multiOpen) });
-    patchAttr(multiPanelEl, 'hidden', !multiOpen);
-    if (multiOpen) {
-      renderCapsuleTelemetry();
-      multiRunningWidget.refs.resumeTicker();
-      positionFloatingElements();
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => positionFloatingElements());
-      }
-    } else {
-      multiRunningWidget.refs.pauseTicker();
-    }
-  }
-
-  function canOpenHoverTooltip() {
-    const curTel = telemetryStore.getState().telemetry;
-    const hoverMods = normalizeClientHoverModules(curTel?.settings?.hoverModules);
-    const curUpdateMode = normalizeClientUpdateMode(
-      curTel?.settings?.pluginUpdateMode,
-      curTel?.settings?.autoUpdatePlugin
-    );
-    const hasUpd = Boolean(curTel?.cloudStatus?.updateAvailable) && curUpdateMode !== 'off';
-    return hoverMods.length > 0 || hasUpd;
-  }
-
-  function setTooltipOpen(nextOpen, { instant = false } = {}) {
-    const targetOpen = Boolean(
-      nextOpen && !popoverOpen && !(multiOpen && multiPinned) && canOpenHoverTooltip()
-    );
-    if (targetOpen && hoverLeaveTimer) {
-      clearTimeout(hoverLeaveTimer);
-      hoverLeaveTimer = null;
-    }
-    if (targetOpen && multiOpen && !multiPinned) {
-      setMultiOpen(false);
-    }
-    if (tooltipOpen === targetOpen) return;
-    tooltipOpen = targetOpen;
-    patchClasses(hoverTipEl, { 'is-instant': Boolean(instant && targetOpen) });
-    patchAttr(hoverTipEl, 'hidden', !tooltipOpen);
-    if (tooltipOpen) {
-      renderHoverWidgets();
-      hoverWidgetHost.resumeTickers();
-      positionFloatingElements();
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => positionFloatingElements());
-      }
-    } else {
-      hoverWidgetHost.pauseTickers();
-    }
-  }
-
-  function setPopoverOpen(nextOpen, { instant = false } = {}) {
-    const targetOpen = Boolean(nextOpen);
-    if (targetOpen) {
-      setTooltipOpen(false);
-      if (multiOpen) {
-        setMultiOpen(false);
-      }
-    }
-    if (popoverOpen === targetOpen) return;
-    popoverOpen = targetOpen;
-    if (popoverOpen) {
-      ensureAppMounted();
-    }
-    patchClasses(capsuleBtn, { 'is-open': popoverOpen });
-    patchClasses(popoverEl, { 'is-instant': Boolean(instant && popoverOpen) });
-    patchAttr(capsuleBtn, 'aria-expanded', popoverOpen ? 'true' : 'false');
-    patchAttr(popoverEl, 'hidden', !popoverOpen);
-    uiStore.setState({ monitorVisible: popoverOpen && !document.hidden }, { sync: true });
-    if (popoverOpen) {
-      positionFloatingElements();
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => {
-          positionFloatingElements();
-          refreshActiveViewScrollbars();
-        });
-      } else {
-        refreshActiveViewScrollbars();
-      }
-    }
-  }
-
-  function applyCapsuleSlots(slotKeys, slotCtx) {
-    syncCapsuleSlotNodes(capsuleSlots, capsuleSeps, slotKeys, slotCtx);
-  }
-
-  function renderMultiRunningPanel(
-    rawRunningList,
-    runningCount,
-    runningSubCount,
-    hostRouteConversationId,
-    runningSwarmCount = 0
-  ) {
-    if (!multiOpen || document.hidden) {
-      multiRunningWidget.refs.pauseTicker();
-      return;
-    }
-    const isPureSwarm = runningSubCount > 0 && runningSwarmCount === runningSubCount;
-    patchText(
-      multiRunningMetaEl,
-      runningCount > 0
-        ? runningSubCount > 0
-          ? t(isPureSwarm ? 'multi.metaWithSwarm' : 'multi.metaWithSubs', {
-              main: runningCount,
-              subs: runningSubCount,
-            })
-          : t('multi.metaMainOnly', { main: runningCount })
-        : t('multi.allIdle')
-    );
-    patchAttr(multiEmptyEl, 'hidden', runningCount > 0);
-    multiRunningWidget.refs.update({
-      items: rawRunningList,
-      hostRouteConversationId,
-    });
-  }
-
-  function renderHoverWidgets() {
-    const { telemetry, minuteTick } = telemetryStore.getState();
-    hoverWidgetHost.update({
-      moduleKeys: normalizeClientHoverModules(telemetry?.settings?.hoverModules),
-      data: telemetry,
-      minuteTick: Number(minuteTick || Math.floor(Date.now() / 30000)),
-    });
-  }
-
-  // --- 4. 实时遥测状态绑定（双胶囊与多会话/动态组件浮层就地更新，零硬编码、零布局跳动） ---
-  function renderCapsuleTelemetry() {
-    if (disposed) return;
-    const telSt = telemetryStore.getState();
-    const uiSt = uiStore.getState();
-    const telemetry = telSt.telemetry;
-
-    setI18nLanguage(telemetry?.settings?.language);
-    syncPortalAppearance(telemetry?.settings);
-    syncCapsuleOsAttr();
-
-    const showMulti = telemetry?.settings?.showTopbarMultiSession !== false;
-    patchAttr(multiBtn, 'hidden', !showMulti);
-    patchAttr(capsuleHost, 'data-multi', showMulti ? 'on' : 'off');
-    if (!showMulti && multiOpen) {
-      setMultiOpen(false);
-    }
-
-    const slotKeys = normalizeClientTopbarSlots(telemetry?.settings?.topbarCapsuleSlots);
-    const layoutInputsChanged =
-      showMulti !== lastShowMulti || slotKeys.length !== lastSlotCount;
-    if (layoutInputsChanged) {
-      lastShowMulti = showMulti;
-      lastSlotCount = slotKeys.length;
-      updateResponsiveLayout();
-    }
-
-    if (!telemetry) {
-      patchClasses(multiBtn, { 'is-running': false, 'is-waiting': false });
-      patchCapsuleOdometerText(multiLabel, t('capsule.multiZero'), { resetKey: 'multi' });
-      patchText(multiRunningMetaEl, t('multi.loading'));
-      multiRunningWidget.refs.stopLiveTicker();
-
-      applyCapsuleSlots(slotKeys, { hasTelemetry: false });
-      return;
-    }
-
-    const overlayCtxAgentId = resolveOverlayCtxInspectorAgentId(
-      telemetry,
-      uiSt.ctxInspectorAgentId
-    );
-    const { agents, scopedConv: overviewScopedConv, ctxAgent, aggregated } =
-      resolveScopedConversation(telemetry, 'all', overlayCtxAgentId);
-    const { scopedConv: capsuleScopedConv } = resolveScopedConversation(
-      telemetry,
-      uiSt.selectedAgentScope,
-      overlayCtxAgentId
-    );
-    const overviewActive = overviewScopedConv || telemetry.activeConversation || {};
-    const slotCtx = buildCapsuleSlotContext(telemetry, {
-      scopedConv: capsuleScopedConv,
-      overviewConv: overviewActive,
-      ctxAgent,
-      aggregated,
-    });
-    const {
-      rawRunningList,
-      runningCount,
-      runningSubCount,
-      runningSwarmCount,
-      hasWaiting,
-      multiBtnText,
-    } = resolveMultiSessionCapsuleState(telemetry, {
-      agents,
-      aggregated,
-      latestTokPerSec: overviewActive.latestTokPerSec ?? null,
-      contextUsedPct: slotCtx.usedPct,
-    });
-
-    patchClasses(multiBtn, {
-      'is-running': runningCount > 0 && !hasWaiting,
-      'is-waiting': runningCount > 0 && hasWaiting,
-    });
-    patchCapsuleOdometerText(multiLabel, multiBtnText, { resetKey: 'multi' });
-
-    renderMultiRunningPanel(
-      rawRunningList,
-      runningCount,
-      runningSubCount,
-      telSt.hostRouteConversationId,
-      runningSwarmCount
-    );
-
-    patchClasses(capsuleBtn, { 'is-running': slotCtx.isRunning });
-    applyCapsuleSlots(slotKeys, slotCtx);
-
-    const updateMode = normalizeClientUpdateMode(
-      telemetry.settings?.pluginUpdateMode,
-      telemetry.settings?.autoUpdatePlugin
-    );
-    const showUpdatePrompt =
-      Boolean(telemetry.cloudStatus?.updateAvailable) && updateMode !== 'off';
-    const latestVer = telemetry.cloudStatus?.latestPluginVersion || '';
-    patchAttr(updateDot, 'hidden', !showUpdatePrompt);
-    patchAttr(topbarUpdateBtn, 'hidden', !showUpdatePrompt);
-    patchAttr(hoverUpdateBar, 'hidden', !showUpdatePrompt);
-    if (showUpdatePrompt) {
-      if (!isTopbarUpdating) {
-        patchText(topbarUpdateLabel, latestVer ? `v${latestVer}` : t('capsule.newVersion'));
-      }
-      patchAttr(topbarUpdateBtn, 'title', t('capsule.ariaUpdateTitle'));
-      patchText(
-        hoverUpdateVerText,
-        latestVer
-          ? t('capsule.hoverNewVer', { ver: latestVer })
-          : t('capsule.hoverNewVerGeneric')
-      );
-      const isComposerDock = capsuleHost.getAttribute('data-dock') === 'composer';
-      patchText(
-        hoverUpdateHintText,
-        latestVer
-          ? isComposerDock
-            ? t('capsule.hoverUpdateHintComposer', { ver: latestVer })
-            : t('capsule.hoverUpdateHintTopbar', { ver: latestVer })
-          : isComposerDock
-            ? t('capsule.hoverUpdateHintComposerGeneric')
-            : t('capsule.hoverUpdateHintTopbarGeneric')
-      );
-    }
-    if (showUpdatePrompt !== lastShowUpdate) {
-      lastShowUpdate = showUpdatePrompt;
-      updateResponsiveLayout();
-    }
-
-    // --- 同步动态悬停组件宿主（0 项且无更新提示时自动关闭悬停窗，点击完整浮窗不受影响） ---
-    const hoverModuleKeys = normalizeClientHoverModules(telemetry.settings?.hoverModules);
-    patchAttr(hoverWidgetsContainer, 'hidden', hoverModuleKeys.length === 0);
-    if (hoverModuleKeys.length === 0 && !showUpdatePrompt && tooltipOpen) {
-      setTooltipOpen(false);
-    }
-    if (tooltipOpen) {
-      renderHoverWidgets();
-      positionFloatingElements();
-    }
-  }
-
-  let lastAppliedMountMode = normalizeClientWindowMountMode(
-    telemetryStore.getState().telemetry?.settings?.windowMountMode,
-    telemetryStore.getState().telemetry?.settings?.enableWindowOverlay
-  );
-
-  const unsubStore = telemetryStore.subscribe(
-    (st) => ({
-      syncState: st.syncState,
-      telemetry: st.telemetry,
-      minuteTick: st.minuteTick,
-      selectedConversationId: st.selectedConversationId,
-    }),
-    (slice) => {
-      const nextMountMode = normalizeClientWindowMountMode(
-        slice.telemetry?.settings?.windowMountMode,
-        slice.telemetry?.settings?.enableWindowOverlay
-      );
-      if (slice.telemetry?.settings?.enableWindowOverlay === false || nextMountMode === 'sidebar') {
-        if (popoverOpen) setPopoverOpen(false);
-        if (multiOpen) setMultiOpen(false);
-      } else if (nextMountMode !== lastAppliedMountMode) {
-        lastAppliedMountMode = nextMountMode;
-        ensureCapsuleDocked();
-      }
-      lastAppliedMountMode = nextMountMode;
-      renderCapsuleTelemetry();
-      if (popoverOpen) {
-        positionFloatingElements();
-      }
-    }
-  );
-
-  const unsubUiScope = uiStore.subscribe(
-    (st) => ({
-      selectedAgentScope: st.selectedAgentScope,
-      ctxInspectorAgentId: st.ctxInspectorAgentId,
-      activeView: st.activeView,
-      stepsSubTab: st.stepsSubTab,
-      settingsSubTab: st.settingsSubTab,
-      settingsStructureTab: st.settingsStructureTab,
-    }),
-    () => {
-      renderCapsuleTelemetry();
-      if (popoverOpen) {
-        positionFloatingElements();
-        if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(() => {
-            if (!disposed && popoverOpen) {
-              positionFloatingElements();
-              refreshActiveViewScrollbars();
-            }
-          });
-        }
-      }
-    }
-  );
-
-  const unsubI18n = i18nStore.subscribe(
-    (st) => st.locale,
-    () => {
-      patchAttr(multiBtn, 'aria-label', t('capsule.ariaMulti'));
-      patchAttr(capsuleBtn, 'aria-label', t('capsule.ariaMonitor'));
-      patchAttr(topbarUpdateBtn, 'aria-label', t('capsule.ariaUpdateTitle'));
-      patchAttr(topbarUpdateBtn, 'title', t('capsule.ariaUpdateTitle'));
-      patchAttr(multiPanelEl, 'aria-label', t('multi.ariaDialog'));
-      patchAttr(popoverEl, 'aria-label', t('capsule.ariaMonitor'));
-      patchText(multiPinBadge, t('multi.pinned'));
-      patchText(multiEmptyTextEl, t('multi.empty'));
-      patchText(multiTitleTextEl, t('multi.title'));
-      renderCapsuleTelemetry();
-    }
-  );
-
-  // --- 5. 宿主会话路由跟随与全局交互监听 ---
-  function syncHostRouteIfChanged() {
-    if (disposed) return;
-    const currentRouteId = extractHostRouteCascadeId();
-    if (currentRouteId === lastObservedRouteId) return;
-    lastObservedRouteId = currentRouteId;
-    const st = telemetryStore.getState();
-    const activeCascadeId = String(st.telemetry?.activeConversation?.cascadeId || '').trim();
-    const isSameActiveRoot =
-      Boolean(activeCascadeId) &&
-      Boolean(currentRouteId) &&
-      currentRouteId.toLowerCase() === activeCascadeId.toLowerCase();
-    const isChildOfActiveRoot =
-      Boolean(currentRouteId) &&
-      Boolean(resolveHostRouteMatch(st.telemetry, currentRouteId)?.isChildRoute);
-    const shouldPreserveSameSession =
-      !currentRouteId || isSameActiveRoot || isChildOfActiveRoot;
-    const nextSelectedId =
-      currentRouteId && st.selectedConversationId && st.selectedConversationId !== currentRouteId
-        ? ''
-        : st.selectedConversationId;
-    if (!shouldPreserveSameSession) {
-      uiStore.setState({
-        selectedAgentScope: 'all',
-        ctxInspectorAgentId: getDefaultCtxInspectorAgentId(st.telemetry?.settings),
-      });
-    }
-    void selectConversation(nextSelectedId, { hostRouteConversationId: currentRouteId });
-  }
-
-  const onDocMouseDown = (e) => {
-    if (popoverOpen && !isEventInside(e, popoverEl) && !isEventInside(e, capsuleHost)) {
-      setPopoverOpen(false);
-    }
-    if (multiOpen && !isEventInside(e, multiPanelEl) && !isEventInside(e, capsuleHost)) {
-      setMultiOpen(false);
-    }
-  };
-
-  const onDocKeyDown = (e) => {
-    if (e.key === 'Escape' && !e.defaultPrevented) {
-      if (popoverOpen) {
-        setPopoverOpen(false);
-      }
-      if (multiOpen) {
-        setMultiOpen(false);
-      }
-    }
-  };
-
-  const onWindowPointerMove = (e) => recordPointerCoords(e);
-  const onWindowBlur = () => {
-    hasPointerCoords = false;
-    if (tooltipOpen) {
-      setTooltipOpen(false);
-    }
-    if (multiOpen && !multiPinned) {
-      setMultiOpen(false);
-    }
-  };
-  const onWindowResize = () => updateResponsiveLayout();
-  const onPopState = () => syncHostRouteIfChanged();
-  const onDocFocusIn = () => syncHostRouteIfChanged();
-  const onVisibilityChange = () => {
-    if (document.hidden) {
-      uiStore.setState({ monitorVisible: false });
-      multiRunningWidget.refs.pauseTicker();
-      hasPointerCoords = false;
-      if (tooltipOpen) {
-        setTooltipOpen(false);
-      }
-      if (multiOpen && !multiPinned) {
-        setMultiOpen(false);
-      }
-      return;
-    }
-    if (!document.hidden && !disposed) {
-      uiStore.setState({ monitorVisible: popoverOpen });
-      if (multiOpen) renderCapsuleTelemetry();
-      syncHostRouteIfChanged();
-      void fetchTelemetry({ force: false });
-    }
-  };
-
-  let hostDomObserver = null;
-  let hostDomRafId = 0;
-  let hostDomMicrotaskPending = false;
-  function flushHostDomMutationCheck() {
-    if (disposed) return;
-    syncHostRouteIfChanged();
-    if (!observedWorkbench) {
-      ensureWorkbenchThemeObserved();
-    }
-    const dock = resolveRuntimeDockTarget();
-    if (!isDockPlacementSynced(dock)) {
-      scheduleDockSync();
-    }
-  }
-  function scheduleHostDomMutationCheck() {
-    if (disposed) return;
-    const rafFn =
-      (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
-        ? window.requestAnimationFrame.bind(window)
-        : null) || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
-    if (rafFn) {
-      if (hostDomRafId) return;
-      hostDomRafId = rafFn(() => {
-        hostDomRafId = 0;
-        flushHostDomMutationCheck();
-      });
-      return;
-    }
-    if (hostDomMicrotaskPending) return;
-    hostDomMicrotaskPending = true;
-    queueMicrotask(() => {
-      hostDomMicrotaskPending = false;
-      flushHostDomMutationCheck();
-    });
-  }
-  try {
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => updateResponsiveLayout());
-      if (document.body) resizeObserver.observe(document.body);
-    }
-    if (typeof MutationObserver !== 'undefined') {
-      themeObserver = new MutationObserver(() => {
-        syncWorkbenchThemeVars();
-        syncPortalAppearance(telemetryStore.getState().telemetry?.settings);
-      });
-      if (document.head) {
-        themeObserver.observe(document.head, {
-          childList: true,
-          characterData: true,
-          subtree: true,
-        });
-      }
-      if (document.documentElement) {
-        themeObserver.observe(document.documentElement, {
-          attributes: true,
-          attributeFilter: ['class', 'style', 'data-theme', 'data-vscode-theme-kind'],
-        });
-      }
-      if (document.body) {
-        themeObserver.observe(document.body, {
-          attributes: true,
-          attributeFilter: ['class', 'style', 'data-theme', 'data-vscode-theme-kind'],
-        });
-      }
-      if (document.body) {
-        hostDomObserver = new MutationObserver((records) => {
-          if (
-            Array.isArray(records) &&
-            records.length > 0 &&
-            records.every((r) => r?.target === capsuleHost || r?.target === portalHost)
-          ) {
-            return;
-          }
-          scheduleHostDomMutationCheck();
-        });
-        hostDomObserver.observe(document.body, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ['data-cascade-id', 'data-selected'],
-        });
-      }
-    }
-  } catch {
-    // 忽略观察器初始化异常
-  }
-
-  document.addEventListener?.('mousedown', onDocMouseDown, true);
-  document.addEventListener?.('keydown', onDocKeyDown);
-  document.addEventListener?.('focusin', onDocFocusIn);
-  document.addEventListener?.('visibilitychange', onVisibilityChange);
-  window.addEventListener?.('pointermove', onWindowPointerMove, { passive: true });
-  window.addEventListener?.('blur', onWindowBlur);
-  window.addEventListener?.('resize', onWindowResize);
-  window.addEventListener?.('popstate', onPopState);
-  navigator?.windowControlsOverlay?.addEventListener?.('geometrychange', onWindowResize);
-
-  const watchdogTimer = setInterval(() => {
-    if (disposed) return;
-    syncHostRouteIfChanged();
-    ensureWorkbenchThemeObserved();
-    const dock = resolveRuntimeDockTarget();
-    if (!isDockPlacementSynced(dock)) {
-      ensureCapsuleDocked();
-    }
-  }, 1200);
-
-  ensureCapsuleDocked();
-  renderCapsuleTelemetry();
-  const allowMultiCarryOver =
-    telemetryStore.getState().telemetry?.settings?.showTopbarMultiSession !== false;
-  if (carryOverPopoverOpen) {
-    setPopoverOpen(true, { instant: true });
-  } else if (carryOverMultiPinnedOpen && allowMultiCarryOver) {
-    setMultiOpen(true, { pinned: true, instant: true });
-  } else if (carryOverMultiHoverOpen && allowMultiCarryOver) {
-    setMultiOpen(true, { pinned: false, instant: true });
-  } else if (carryOverTooltipOpen) {
-    setTooltipOpen(true, { instant: true });
-  }
-  const stopPolling = startAsyncTelemetryLoop(2000);
-
-  const handle = {
-    bundleVersion,
-    [WINDOW_OVERLAY_METHODS.ensureAlive]() {
-      if (disposed) return false;
-      return ensureCapsuleDocked();
-    },
-    [WINDOW_OVERLAY_METHODS.syncHostRoute]() {
-      if (disposed) return false;
-      syncHostRouteIfChanged();
-      return true;
-    },
-    [WINDOW_OVERLAY_METHODS.updateBridge](nextBridge) {
-      if (disposed || !nextBridge || typeof nextBridge !== 'object') return false;
-      const port = Number(nextBridge.port || 0);
-      const token = String(nextBridge.token || '');
-      if (!Number.isInteger(port) || port <= 0 || !token) return false;
-      const cur = readInjectedWindowBridge() || {};
-      const prevEndpointId = String(cur[WINDOW_BRIDGE_ENDPOINT_KEY] || LOCAL_ENDPOINT_ID);
-      const nextEndpointId =
-        nextBridge[WINDOW_BRIDGE_ENDPOINT_KEY] !== undefined
-          ? String(nextBridge[WINDOW_BRIDGE_ENDPOINT_KEY] || LOCAL_ENDPOINT_ID)
-          : prevEndpointId;
-      const portChanged = Number(cur.port || 0) !== port || String(cur.token || '') !== token;
-      const endpointChanged = prevEndpointId !== nextEndpointId;
-      cur.port = port;
-      cur.token = token;
-      cur[WINDOW_BRIDGE_ENDPOINT_KEY] = nextEndpointId;
-      if (nextBridge.isRemoteEndpoint !== undefined) {
-        cur.isRemoteEndpoint = Boolean(nextBridge.isRemoteEndpoint);
-      }
-      if (nextBridge.endpointLabel !== undefined) {
-        cur.endpointLabel = String(nextBridge.endpointLabel || '');
-      }
-      if (portChanged || endpointChanged) {
-        cur.transportMode = 'http';
-      }
-      if (endpointChanged) {
-        if (Array.isArray(cur.rpcQueue)) {
-          cur.rpcQueue.length = 0;
-        }
-        if (cur.rpcPending instanceof Map) {
-          for (const pending of cur.rpcPending.values()) {
-            try {
-              const switchErr = new Error('Bridge endpoint switched');
-              switchErr.name = 'AbortError';
-              pending?.reject?.(switchErr);
-            } catch {
-              // 忽略旧端点回调异常
-            }
-          }
-          cur.rpcPending.clear();
-        }
-      }
-      window[WINDOW_BRIDGE_KEY] = cur;
-      if (endpointChanged) {
-        resetTelemetryForEndpointSwitch();
-        void fetchTelemetry({ force: true });
-      } else {
-        void fetchTelemetry({ force: false });
-      }
-      return true;
-    },
-    getTelemetrySnapshot() {
-      return telemetryStore.getState().telemetry;
-    },
-    getLastPointer() {
-      return hasPointerCoords ? { x: lastPointerX, y: lastPointerY } : null;
-    },
-    [WINDOW_OVERLAY_METHODS.deliverRpc](responses) {
-      if (disposed) return 0;
-      return deliverCdpBridgeResponses(responses);
-    },
-    open() {
-      setPopoverOpen(true);
-    },
-    close() {
-      setPopoverOpen(false);
-    },
-    toggle() {
-      setPopoverOpen(!popoverOpen);
-    },
-    openMulti(pinned = true) {
-      setMultiOpen(true, { pinned: Boolean(pinned) });
-    },
-    closeMulti() {
-      setMultiOpen(false);
-    },
-    isOpen: () => popoverOpen,
-    isHoverOpen: () => tooltipOpen,
-    isMultiOpen: () => multiOpen,
-    isMultiHoverOpen: () => Boolean(multiOpen && !multiPinned),
-    isMultiPinnedOpen: () => Boolean(multiOpen && multiPinned),
-    getLayoutMode: () => layoutMode,
-    [WINDOW_OVERLAY_METHODS.getDockKind]: () => String(capsuleHost.getAttribute('data-dock') || ''),
-    [WINDOW_OVERLAY_METHODS.getMountMode]: () => lastAppliedMountMode,
-    [WINDOW_OVERLAY_METHODS.applyMountMode](nextMode) {
-      if (disposed) return false;
-      const normalized = normalizeClientWindowMountMode(nextMode, nextMode !== 'sidebar');
-      const bridgeConfig = readInjectedWindowBridge();
-      if (bridgeConfig) bridgeConfig.mountMode = normalized;
-      const curTel = telemetryStore.getState().telemetry;
-      if (curTel?.settings) {
-        telemetryStore.setState({
-          telemetry: {
-            ...curTel,
-            settings: {
-              ...curTel.settings,
-              windowMountMode: normalized,
-              enableWindowOverlay: normalized !== 'sidebar',
-            },
-          },
-        });
-      }
-      lastAppliedMountMode = normalized;
-      return ensureCapsuleDocked();
-    },
-    [WINDOW_OVERLAY_METHODS.dispose]() {
-      if (disposed) return;
-      disposed = true;
-      clearInterval(watchdogTimer);
-      if (hoverLeaveTimer) {
-        clearTimeout(hoverLeaveTimer);
-        hoverLeaveTimer = null;
-      }
-      if (multiLeaveTimer) {
-        clearTimeout(multiLeaveTimer);
-        multiLeaveTimer = null;
-      }
-      multiRunningWidget.refs.stopLiveTicker();
-      if (dockRafId && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(dockRafId);
-        dockRafId = 0;
-      }
-      if (hostDomRafId) {
-        const cancelRaf =
-          (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function'
-            ? window.cancelAnimationFrame.bind(window)
-            : null) || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
-        cancelRaf?.(hostDomRafId);
-        hostDomRafId = 0;
-      }
-      stopPolling();
-      stopAsyncTelemetryLoop();
-      unsubStore();
-      unsubUiScope();
-      unsubI18n();
-      try {
-        resizeObserver?.disconnect();
-      } catch {}
-      try {
-        hostDomObserver?.disconnect();
-      } catch {}
-      try {
-        themeObserver?.disconnect();
-      } catch {}
-      document.removeEventListener?.('mousedown', onDocMouseDown, true);
-      document.removeEventListener?.('keydown', onDocKeyDown);
-      document.removeEventListener?.('focusin', onDocFocusIn);
-      document.removeEventListener?.('visibilitychange', onVisibilityChange);
-      window.removeEventListener?.('pointermove', onWindowPointerMove);
-      window.removeEventListener?.('blur', onWindowBlur);
-      window.removeEventListener?.('resize', onWindowResize);
-      window.removeEventListener?.('popstate', onPopState);
-      navigator?.windowControlsOverlay?.removeEventListener?.('geometrychange', onWindowResize);
-      restorePatchedActionToolbar();
-      try {
-        multiRunningWidget.destroy();
-      } catch {}
-      try {
-        hoverWidgetHost.destroy();
-      } catch {}
-      try {
-        appInstance?.destroy?.();
-      } catch {}
-      try {
-        capsuleHost.remove();
-      } catch {}
-      try {
-        portalHost.remove();
-      } catch {}
-      if (window[WINDOW_OVERLAY_KEY] === handle) {
-        delete window[WINDOW_OVERLAY_KEY];
-      }
-    },
-  };
-
-  window[WINDOW_OVERLAY_KEY] = handle;
-  return handle;
-}
-return { mountWindowOverlay };
-})();
-
 // --- src/main.js ---
 (() => {
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Async entry point for Antigravity Usage & Speed Monitor.
- * Automatically branches between Auxiliary Sidebar Webview mode (`#app-root`)
- * and Main Window Dual-Mount Overlay mode (`window.__AGUsageMonitorBridge`).
+ * @fileoverview Async entry point for AGY Pulse (Sidecar AUX_PANE & Standalone Web).
  */
 
 
@@ -44305,10 +34942,6 @@ async function bootstrapApp(mountTarget = document.getElementById('app-root')) {
 }
 
 function startEntry() {
-  if (isWindowOverlayMode()) {
-    mountWindowOverlay();
-    return;
-  }
   if (
     typeof window !== 'undefined' &&
     !window.sidecar?.fetch &&

@@ -1,3 +1,4 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 统一文本/二进制文件导出及剪贴板复制客户端 (`fileExportClient.js`)。
  * 优先调用本机后端 `/api/export-file` 落盘到用户 Downloads（或插件 `.data/exports`）并返回真实绝对路径，
@@ -7,14 +8,14 @@
 
 import { t } from '../i18n/index.js';
 import { showUiToast } from '../store/uiStore.js';
-import { callSidecarApi, isWindowOverlayMode } from './httpClient.js';
+import { callSidecarApi } from './httpClient.js';
 import { triggerBlobDownload } from './settingsBackup.js';
 import { copyPlainTextToClipboard } from './stepInspector.js';
 import { uint8ArrayToBase64 } from './xlsxBuilder.js';
 
 function isHostEmbeddedWebview() {
   if (typeof window === 'undefined') return false;
-  return Boolean(window.sidecar?.fetch) || isWindowOverlayMode();
+  return Boolean(window.sidecar?.fetch);
 }
 
 function getPickerTypesForFilename(filename, mimeType) {

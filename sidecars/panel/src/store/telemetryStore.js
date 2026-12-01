@@ -1,3 +1,4 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Reactive telemetry store with async non-overlapping poll scheduler
  * and granular slice updates.
@@ -7,8 +8,6 @@ import { createReactiveStore } from '../core/reactive.js';
 import {
   abortSidecarApiKey,
   callSidecarApi,
-  getWindowBridgeConfig,
-  isWindowOverlayMode,
 } from '../core/httpClient.js';
 import {
   formatAgentBadgeText,
@@ -21,124 +20,44 @@ import {
 import { normalizeI18nLanguage, t } from '../i18n/index.js';
 import {
   normalizeClientFontScale,
-  normalizeClientModernUi,
   normalizeClientThemeAccent,
-  resolveSettingsModernUi,
 } from '../core/appearance.js';
 import {
   CLI_STATUSLINE_PRESETS,
   DEFAULT_CLI_STATUSLINE_SLOTS,
   DEFAULT_CONTEXT_AGENT_MODE,
-  DEFAULT_HOVER_MODULES,
   DEFAULT_OVERVIEW_METRICS,
   DEFAULT_OVERVIEW_MODULES,
-  DEFAULT_POPOVER_WIDTH,
+  DEFAULT_PANEL_DENSITY,
+  DEFAULT_PANEL_ZOOM,
   DEFAULT_STEP_TABLE_COLUMNS,
   DEFAULT_STEP_TOKEN_COMBO_FORMAT,
   DEFAULT_TOPBAR_SLOTS,
-  MAX_POPOVER_WIDTH,
-  MIN_POPOVER_WIDTH,
   OVERVIEW_METRIC_KEYS,
   OVERVIEW_MODULE_KEYS,
+  PANEL_DENSITY_KEYS,
+  PANEL_ZOOM_STEPS,
   STEP_TABLE_COLUMN_KEYS,
   TOPBAR_SLOT_KEYS,
-  normalizeAccountQuotaRefreshMinutes,
   normalizeCliStatusLineSlots,
   normalizeContextAgentMode,
+  normalizeDensity,
   normalizeExperimentalQuotaReservation,
-  normalizeHoverModules,
   normalizeModelDisplayMode,
   normalizeOrchestratorIdMode,
   normalizeOverviewMetrics,
   normalizeOverviewModules,
-  normalizePluginUpdateMode,
-  normalizePopoverWidth,
-  normalizePopoverWidthMode,
+  normalizePanelZoom,
   normalizeStepTableColumns,
   normalizeStepTokenComboFormat,
   normalizeTopbarCapsuleSlots,
   normalizeWeeklyLimitMode,
-  normalizeWindowMountMode,
   parseStepTokenComboSegments,
   resolveEffectiveCliStatusLineSlots,
 } from '../../shared/settings-normalization.mjs';
-import {
-  LOCAL_ENDPOINT_ID,
-  WINDOW_BRIDGE_ENDPOINT_KEY,
-  WINDOW_BRIDGE_ROUTE_KEY,
-  readInjectedWindowBridge,
-} from '../../shared/window-bridge-protocol.mjs';
+import { LOCAL_ENDPOINT_ID } from '../../shared/window-bridge-protocol.mjs';
 
-const CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * 在主窗口双栖模式下，提取当前正在浏览的会话 ID：
- * 1. 优先解析 Antigravity 2.0 路由路径 `/c/<uuid>`；
- * 2. 在 Antigravity IDE (`workbench.html`) 无路径路由时，回退读取活跃对话视图
- *    `[data-testid="conversation-view"][data-cascade-id]` 或侧栏选中项。
- *
- * @returns {string}
- */
 export function extractHostRouteCascadeId() {
-  if (typeof window === 'undefined' || !isWindowOverlayMode()) return '';
-  const pathname = String(window.location?.pathname || '');
-  const m = pathname.match(/^\/c\/([a-f0-9-]{36})(?:\/|$)/i);
-  if (m && CASCADE_UUID_RE.test(m[1])) {
-    return m[1];
-  }
-  const extBridgeRouteId = String(readInjectedWindowBridge()?.[WINDOW_BRIDGE_ROUTE_KEY] || '').trim();
-  if (extBridgeRouteId && CASCADE_UUID_RE.test(extBridgeRouteId)) {
-    return extBridgeRouteId;
-  }
-  try {
-    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') {
-      return '';
-    }
-    const selectedRow = document.querySelector(
-      '[data-testid^="conversation-row-"][data-selected="true"][data-cascade-id]'
-    );
-    const selectedRowId = String(selectedRow?.getAttribute?.('data-cascade-id') || '').trim();
-
-    if (typeof document.querySelectorAll === 'function') {
-      const views = document.querySelectorAll('[data-testid="conversation-view"][data-cascade-id]');
-      const visibleIds = [];
-      let focusedId = '';
-      const activeEl = document.activeElement || null;
-      for (const viewEl of views) {
-        const cid = String(viewEl?.getAttribute?.('data-cascade-id') || '').trim();
-        if (!CASCADE_UUID_RE.test(cid)) continue;
-        if (viewEl.hasAttribute?.('hidden')) continue;
-        if (viewEl.getBoundingClientRect) {
-          const r = viewEl.getBoundingClientRect();
-          if (r.width <= 0 && r.height <= 0) continue;
-        }
-        visibleIds.push(cid);
-        if (activeEl && viewEl.contains?.(activeEl)) {
-          focusedId = cid;
-        }
-      }
-      if (focusedId) return focusedId;
-      if (
-        selectedRowId &&
-        CASCADE_UUID_RE.test(selectedRowId) &&
-        visibleIds.some((id) => id.toLowerCase() === selectedRowId.toLowerCase())
-      ) {
-        return selectedRowId;
-      }
-      if (visibleIds.length > 0) return visibleIds[0];
-    }
-
-    const singleView = document.querySelector('[data-testid="conversation-view"][data-cascade-id]');
-    const singleViewId = String(singleView?.getAttribute?.('data-cascade-id') || '').trim();
-    if (CASCADE_UUID_RE.test(singleViewId)) {
-      return singleViewId;
-    }
-    if (CASCADE_UUID_RE.test(selectedRowId)) {
-      return selectedRowId;
-    }
-  } catch {
-    // 忽略宿主 DOM 查询异常
-  }
   return '';
 }
 
@@ -147,7 +66,7 @@ const initialConversationId =
 
 export const telemetryStore = createReactiveStore({
   selectedConversationId: initialConversationId,
-  hostRouteConversationId: extractHostRouteCascadeId(),
+  hostRouteConversationId: '',
   selectedTimeRange: 'today',
   selectedCyclePool: 'all',
   customStartMs: Date.now() - 24 * 3600 * 1000,
@@ -155,6 +74,7 @@ export const telemetryStore = createReactiveStore({
   syncState: 'idle', // 'idle' | 'syncing' | 'synced' | 'error'
   minuteTick: 0,
   telemetry: null,
+  localFeeds: null,
 });
 
 let pollTimer = null;
@@ -189,8 +109,7 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
   'weeklyLimitMode',
   'weeklyTokenBudget',
   'weeklyCostBudget',
-  'windowMountMode',
-  'enableWindowOverlay',
+  'quotaThresholds',
 ]);
 
 function makeConsumptionRangeCacheKey(
@@ -479,60 +398,35 @@ export const CLIENT_CLI_STATUSLINE_PRESETS = CLI_STATUSLINE_PRESETS;
 export const DEFAULT_CLIENT_CLI_STATUSLINE_SLOTS = DEFAULT_CLI_STATUSLINE_SLOTS;
 export const CLIENT_OVERVIEW_MODULE_KEYS = OVERVIEW_MODULE_KEYS;
 export const DEFAULT_CLIENT_OVERVIEW_MODULES = DEFAULT_OVERVIEW_MODULES;
-export const DEFAULT_CLIENT_HOVER_MODULES = DEFAULT_HOVER_MODULES;
 export const CLIENT_OVERVIEW_METRIC_KEYS = OVERVIEW_METRIC_KEYS;
 export const DEFAULT_CLIENT_OVERVIEW_METRICS = DEFAULT_OVERVIEW_METRICS;
 export const CLIENT_STEP_COLUMN_KEYS = STEP_TABLE_COLUMN_KEYS;
 export const DEFAULT_CLIENT_STEP_COLUMNS = DEFAULT_STEP_TABLE_COLUMNS;
 export const DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT = DEFAULT_STEP_TOKEN_COMBO_FORMAT;
-export const MIN_CLIENT_POPOVER_WIDTH = MIN_POPOVER_WIDTH;
-export const MAX_CLIENT_POPOVER_WIDTH = MAX_POPOVER_WIDTH;
-export const DEFAULT_CLIENT_POPOVER_WIDTH = DEFAULT_POPOVER_WIDTH;
+export const CLIENT_PANEL_ZOOM_STEPS = PANEL_ZOOM_STEPS;
+export const DEFAULT_CLIENT_PANEL_ZOOM = DEFAULT_PANEL_ZOOM;
+export const CLIENT_PANEL_DENSITY_KEYS = PANEL_DENSITY_KEYS;
+export const DEFAULT_CLIENT_PANEL_DENSITY = DEFAULT_PANEL_DENSITY;
 
 export const parseClientStepTokenComboSegments = parseStepTokenComboSegments;
 export const normalizeClientStepTokenComboFormat = normalizeStepTokenComboFormat;
-export const normalizeClientPopoverWidthMode = normalizePopoverWidthMode;
-export const normalizeClientPopoverWidth = normalizePopoverWidth;
 export const normalizeClientModelDisplayMode = normalizeModelDisplayMode;
 export const normalizeClientTopbarSlots = normalizeTopbarCapsuleSlots;
 export const normalizeClientContextAgentMode = normalizeContextAgentMode;
 export const normalizeClientExperimentalQuotaReservation = normalizeExperimentalQuotaReservation;
-export const normalizeClientAccountQuotaRefreshMinutes = normalizeAccountQuotaRefreshMinutes;
 export const normalizeClientCliStatusLineSlots = normalizeCliStatusLineSlots;
+export const normalizeClientPanelZoom = normalizePanelZoom;
+export const normalizeClientDensity = normalizeDensity;
 
-/**
- * 根据偏好设置返回默认上下文代理目标（`'main'` 锁定主代理，`'auto'` 跟随活跃）。
- *
- * @param {Record<string, any>|null|undefined} settings
- * @returns {'main'|'auto'}
- */
 export function getDefaultCtxInspectorAgentId(settings) {
   return normalizeContextAgentMode(settings?.contextAgentMode) === 'auto' ? 'auto' : 'main';
 }
 
-/**
- * 计算顶栏挂载胶囊及悬停速览浮窗应使用的上下文代理目标：
- * - 当 `contextAgentMode === 'main'`（默认）时始终锁定 `'main'`，不被后台子代理或面板临时点选带偏；
- * - 当 `contextAgentMode === 'auto'` 时跟随面板当前 `ctxInspectorAgentId`（含手动点选 `主`）。
- *
- * @param {Record<string, any>|null|undefined} telemetry
- * @param {string} [ctxInspectorAgentId='auto']
- * @returns {string}
- */
-export function resolveOverlayCtxInspectorAgentId(telemetry, ctxInspectorAgentId = 'auto') {
-  if (normalizeContextAgentMode(telemetry?.settings?.contextAgentMode) === 'main') {
-    return 'main';
-  }
-  return ctxInspectorAgentId || 'auto';
-}
 export const resolveEffectiveClientCliStatusLineSlots = resolveEffectiveCliStatusLineSlots;
-export const normalizeClientHoverModules = normalizeHoverModules;
 export const normalizeClientOverviewModules = normalizeOverviewModules;
 export const normalizeClientOverviewMetrics = normalizeOverviewMetrics;
 export const normalizeClientStepColumns = normalizeStepTableColumns;
-export const normalizeClientUpdateMode = normalizePluginUpdateMode;
 export const normalizeClientOrchestratorIdMode = normalizeOrchestratorIdMode;
-export const normalizeClientWindowMountMode = normalizeWindowMountMode;
 
 export function isEquivalentTelemetry(prev, next) {
   if (!prev || !next) return false;
@@ -547,7 +441,6 @@ export function isEquivalentTelemetry(prev, next) {
     }
     return true;
   };
-  // 1. 比对系统设置项（外观语言/主题/字号、模型显示策略、更新策略、挂载与结构布局配置）
   const pAct = prev.activeConversation;
   const nAct = next.activeConversation;
   const pSet = prev.settings;
@@ -556,35 +449,13 @@ export function isEquivalentTelemetry(prev, next) {
   if ((pSet?.language ?? 'auto') !== (nSet?.language ?? 'auto')) return false;
   if ((pSet?.themeAccent ?? 'host') !== (nSet?.themeAccent ?? 'host')) return false;
   if ((pSet?.fontScale ?? 'md') !== (nSet?.fontScale ?? 'md')) return false;
-  if (resolveSettingsModernUi(pSet) !== resolveSettingsModernUi(nSet)) return false;
+  if (normalizePanelZoom(pSet?.panelZoom) !== normalizePanelZoom(nSet?.panelZoom)) return false;
+  if (normalizeDensity(pSet?.density) !== normalizeDensity(nSet?.density)) return false;
   if ((prev.hostPlatform || '') !== (next.hostPlatform || '')) return false;
   if (
     (prev.endpoint?.id || LOCAL_ENDPOINT_ID) !== (next.endpoint?.id || LOCAL_ENDPOINT_ID) ||
     Boolean(prev.endpoint?.isRemote) !== Boolean(next.endpoint?.isRemote) ||
     (prev.endpoint?.label || '') !== (next.endpoint?.label || '')
-  ) {
-    return false;
-  }
-  if (Boolean(pSet?.contextWindowRiskAccepted) !== Boolean(nSet?.contextWindowRiskAccepted)) {
-    return false;
-  }
-  if (
-    (pSet?.contextWindowMainEnabled !== false) !== (nSet?.contextWindowMainEnabled !== false) ||
-    Boolean(pSet?.contextWindowSwarmEnabled) !== Boolean(nSet?.contextWindowSwarmEnabled)
-  ) {
-    return false;
-  }
-  if (
-    (prev.cloudCodeProxy?.state || 'disabled') !== (next.cloudCodeProxy?.state || 'disabled') ||
-    Number(prev.cloudCodeProxy?.ruleCount || 0) !== Number(next.cloudCodeProxy?.ruleCount || 0) ||
-    String(prev.cloudCodeProxy?.error || '') !== String(next.cloudCodeProxy?.error || '') ||
-    Number(prev.cloudCodeProxy?.syncedAtMs || 0) !== Number(next.cloudCodeProxy?.syncedAtMs || 0)
-  ) {
-    return false;
-  }
-  if (
-    JSON.stringify(pSet?.modelContextWindows) !== JSON.stringify(nSet?.modelContextWindows) ||
-    JSON.stringify(prev.contextWindowModels) !== JSON.stringify(next.contextWindowModels)
   ) {
     return false;
   }
@@ -595,12 +466,6 @@ export function isEquivalentTelemetry(prev, next) {
     return false;
   }
   if (pSet?.showUpstreamModel !== nSet?.showUpstreamModel) return false;
-  if (normalizePopoverWidthMode(pSet?.popoverWidthMode) !== normalizePopoverWidthMode(nSet?.popoverWidthMode)) {
-    return false;
-  }
-  if (normalizePopoverWidth(pSet?.popoverWidth) !== normalizePopoverWidth(nSet?.popoverWidth)) {
-    return false;
-  }
   if (
     String(pSet?.stepTokenComboFormat ?? DEFAULT_STEP_TOKEN_COMBO_FORMAT).trim() !==
     String(nSet?.stepTokenComboFormat ?? DEFAULT_STEP_TOKEN_COMBO_FORMAT).trim()
@@ -616,15 +481,6 @@ export function isEquivalentTelemetry(prev, next) {
   if (pSet?.weeklyLimitMode !== nSet?.weeklyLimitMode) return false;
   if (pSet?.weeklyTokenBudget !== nSet?.weeklyTokenBudget) return false;
   if (pSet?.weeklyCostBudget !== nSet?.weeklyCostBudget) return false;
-  if ((pSet?.pluginUpdateMode ?? '') !== (nSet?.pluginUpdateMode ?? '')) return false;
-  if (pSet?.autoUpdatePlugin !== nSet?.autoUpdatePlugin) return false;
-  if (
-    normalizeClientWindowMountMode(pSet?.windowMountMode, pSet?.enableWindowOverlay) !==
-    normalizeClientWindowMountMode(nSet?.windowMountMode, nSet?.enableWindowOverlay)
-  ) {
-    return false;
-  }
-  if (pSet?.enableWindowOverlay !== nSet?.enableWindowOverlay) return false;
   if ((pSet?.enableCliStatusLine !== false) !== (nSet?.enableCliStatusLine !== false)) {
     return false;
   }
@@ -653,12 +509,6 @@ export function isEquivalentTelemetry(prev, next) {
   if (
     normalizeClientExperimentalQuotaReservation(pSet?.experimentalQuotaReservation) !==
     normalizeClientExperimentalQuotaReservation(nSet?.experimentalQuotaReservation)
-  ) {
-    return false;
-  }
-  if (
-    normalizeClientAccountQuotaRefreshMinutes(pSet?.accountQuotaRefreshMinutes) !==
-    normalizeClientAccountQuotaRefreshMinutes(nSet?.accountQuotaRefreshMinutes)
   ) {
     return false;
   }
@@ -1257,20 +1107,8 @@ export async function fetchTelemetry({ force = false } = {}) {
     return telemetryStore.getState().telemetry;
   }
 
-  const overlay = isWindowOverlayMode();
-  if (overlay) {
-    const st = telemetryStore.getState();
-    const liveRouteId = extractHostRouteCascadeId();
-    if (liveRouteId !== st.hostRouteConversationId) {
-      const patch = { hostRouteConversationId: liveRouteId };
-      if (liveRouteId && st.selectedConversationId && st.selectedConversationId !== liveRouteId) {
-        patch.selectedConversationId = '';
-      }
-      telemetryStore.setState(patch);
-    }
-  }
   const current = telemetryStore.getState();
-  const effectiveConvId = current.selectedConversationId || current.hostRouteConversationId || '';
+  const effectiveConvId = current.selectedConversationId || '';
   const params = new URLSearchParams();
   if (effectiveConvId) params.set('conversationId', effectiveConvId);
   if (current.selectedTimeRange) params.set('range', current.selectedTimeRange);
@@ -1293,18 +1131,11 @@ export async function fetchTelemetry({ force = false } = {}) {
     return requestTelemetry(params, true);
   }
   const query = params.toString();
-  const bridge = overlay ? getWindowBridgeConfig() : null;
-  const endpointId = bridge?.[WINDOW_BRIDGE_ENDPOINT_KEY] || LOCAL_ENDPOINT_ID;
   const existing = inFlightTelemetryPoll;
-  if (
-    existing?.query === query &&
-    existing.port === bridge?.port &&
-    existing.token === bridge?.token &&
-    existing.endpointId === endpointId
-  ) {
+  if (existing?.query === query) {
     return existing.promise;
   }
-  const poll = { query, port: bridge?.port, token: bridge?.token, endpointId, promise: null };
+  const poll = { query, endpointId: LOCAL_ENDPOINT_ID, promise: null };
   poll.promise = requestTelemetry(params, false).finally(() => {
     if (inFlightTelemetryPoll === poll) inFlightTelemetryPoll = null;
   });
@@ -1369,7 +1200,6 @@ async function requestTelemetry(params, force) {
     if (payload?.uiBundleVersion) {
       if (activeBundleVersion && activeBundleVersion !== payload.uiBundleVersion) {
         if (
-          !isWindowOverlayMode() &&
           typeof window !== 'undefined' &&
           typeof window.location?.reload === 'function'
         ) {
@@ -1891,18 +1721,14 @@ export async function saveSettingsPatch(patch) {
   if (Object.prototype.hasOwnProperty.call(safePatch, 'fontScale')) {
     safePatch.fontScale = normalizeClientFontScale(safePatch.fontScale);
   }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'modernUi')) {
-    const normModern = normalizeClientModernUi(safePatch.modernUi);
-    safePatch.modernUi = normModern;
-    safePatch.experimentalModernUi = normModern;
-  } else if (Object.prototype.hasOwnProperty.call(safePatch, 'experimentalModernUi')) {
-    safePatch.experimentalModernUi = normalizeClientModernUi(safePatch.experimentalModernUi);
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'panelZoom')) {
+    safePatch.panelZoom = normalizePanelZoom(safePatch.panelZoom);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'density')) {
+    safePatch.density = normalizeDensity(safePatch.density);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'weeklyLimitMode')) {
     safePatch.weeklyLimitMode = normalizeWeeklyLimitMode(safePatch.weeklyLimitMode);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'enableCliStatusLine')) {
-    safePatch.enableCliStatusLine = Boolean(safePatch.enableCliStatusLine);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'showTopbarMultiSession')) {
     safePatch.showTopbarMultiSession = Boolean(safePatch.showTopbarMultiSession);
@@ -1927,22 +1753,11 @@ export async function saveSettingsPatch(patch) {
       safePatch.experimentalQuotaReservation
     );
   }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'accountQuotaRefreshMinutes')) {
-    safePatch.accountQuotaRefreshMinutes = normalizeClientAccountQuotaRefreshMinutes(
-      safePatch.accountQuotaRefreshMinutes
-    );
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'accountSwitchRiskAccepted')) {
-    safePatch.accountSwitchRiskAccepted = Boolean(safePatch.accountSwitchRiskAccepted);
-  }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'topbarCapsuleSlots')) {
     safePatch.topbarCapsuleSlots = normalizeClientTopbarSlots(safePatch.topbarCapsuleSlots);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'cliStatusLineSlots')) {
     safePatch.cliStatusLineSlots = normalizeClientCliStatusLineSlots(safePatch.cliStatusLineSlots);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'hoverModules')) {
-    safePatch.hoverModules = normalizeClientHoverModules(safePatch.hoverModules);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'overviewModules')) {
     safePatch.overviewModules = normalizeClientOverviewModules(safePatch.overviewModules);
@@ -1969,21 +1784,6 @@ export async function saveSettingsPatch(patch) {
     safePatch.showUpstreamModel = Boolean(safePatch.showUpstreamModel);
     safePatch.modelDisplayMode = safePatch.showUpstreamModel ? 'upstream' : 'short';
   }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'popoverWidthMode')) {
-    safePatch.popoverWidthMode = normalizeClientPopoverWidthMode(safePatch.popoverWidthMode);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'popoverWidth')) {
-    safePatch.popoverWidth = normalizeClientPopoverWidth(safePatch.popoverWidth);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'contextWindowRiskAccepted')) {
-    safePatch.contextWindowRiskAccepted = Boolean(safePatch.contextWindowRiskAccepted);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'contextWindowMainEnabled')) {
-    safePatch.contextWindowMainEnabled = Boolean(safePatch.contextWindowMainEnabled);
-  }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'contextWindowSwarmEnabled')) {
-    safePatch.contextWindowSwarmEnabled = Boolean(safePatch.contextWindowSwarmEnabled);
-  }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'orchestratorIdMode')) {
     safePatch.orchestratorIdMode = normalizeClientOrchestratorIdMode(safePatch.orchestratorIdMode);
   }
@@ -1992,16 +1792,8 @@ export async function saveSettingsPatch(patch) {
     safePatch.standalonePort =
       Number.isInteger(numPort) && numPort >= 1024 && numPort <= 65535 ? numPort : 0;
   }
-  if (Object.prototype.hasOwnProperty.call(safePatch, 'windowMountMode')) {
-    const normMount = normalizeClientWindowMountMode(
-      safePatch.windowMountMode,
-      safePatch.enableWindowOverlay
-    );
-    safePatch.windowMountMode = normMount;
-    safePatch.enableWindowOverlay = normMount !== 'sidebar';
-  } else if (Object.prototype.hasOwnProperty.call(safePatch, 'enableWindowOverlay')) {
-    safePatch.enableWindowOverlay = Boolean(safePatch.enableWindowOverlay);
-    safePatch.windowMountMode = safePatch.enableWindowOverlay ? 'dual' : 'sidebar';
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'layoutPreservedNoticeDismissed')) {
+    safePatch.layoutPreservedNoticeDismissed = Boolean(safePatch.layoutPreservedNoticeDismissed);
   }
   const myRev = ++settingsRevision;
   const prevTelemetry = telemetryStore.getState().telemetry;
@@ -2101,33 +1893,6 @@ export async function saveSettingsPatch(patch) {
   }
 }
 
-export async function saveModelContextWindow(modelId, option) {
-  const myRev = ++settingsRevision;
-  const result = await enqueueSettingsWrite(() =>
-    callSidecarApi('/api/context-window', {
-      method: 'POST',
-      body: { modelId, option },
-    })
-  );
-  const committedRev = ++settingsRevision;
-  if (result?.modelContextWindows) {
-    recentCommittedSettings.set('modelContextWindows', {
-      rev: Math.max(myRev, committedRev),
-      value: result.modelContextWindows,
-    });
-  }
-  const telemetry = telemetryStore.getState().telemetry;
-  if (telemetry?.settings) {
-    telemetryStore.setState({
-      telemetry: {
-        ...telemetry,
-        settings: { ...telemetry.settings, modelContextWindows: result.modelContextWindows },
-      },
-    });
-  }
-  return result.modelContextWindows;
-}
-
 export async function resetAllSettings() {
   const myRev = ++settingsRevision;
   const res = await enqueueSettingsWrite(() =>
@@ -2172,100 +1937,26 @@ export async function rebuildTrajectoryCache() {
   return res;
 }
 
-export async function triggerCloudSync() {
-  const res = await callSidecarApi('/api/cloud-sync', { method: 'POST', body: {} });
-  clearConsumptionRangeCache();
-  clearConversationViewCache();
-  await fetchTelemetry({ force: true });
-  return res;
-}
-
-export async function triggerBridgeHostRelaunch() {
-  try {
-    return await callSidecarApi('/api/bridge/relaunch', { method: 'POST', body: {} });
-  } catch {
-    // 兼容热更新后常驻父进程 main.mjs 尚未重注册新路由的场景，平滑回退至既有 POST /api/settings 通道转发至最新 Worker
-    return callSidecarApi('/api/settings', {
-      method: 'POST',
-      body: { __bridgeAction: 'relaunch' },
-    });
-  }
-}
-
-export async function triggerCliStatusLineAction(action) {
-  const res = await callSidecarApi('/api/settings', {
-    method: 'POST',
-    body: { __cliStatusLineAction: String(action || 'force_install') },
-  });
-  const cur = telemetryStore.getState().telemetry;
-  if (cur && res && typeof res === 'object') {
-    const nextTelemetry = {
-      ...cur,
-      ...(res.cliStatusLine ? { cliStatusLine: res.cliStatusLine } : {}),
-      ...(res.settings ? { settings: { ...cur.settings, ...res.settings } } : {}),
-    };
-    telemetryStore.setState({ telemetry: nextTelemetry });
-  }
-  void fetchTelemetry({ force: true }).catch(() => {});
-  return res;
-}
-
-export async function fetchSessionMigrationCatalog() {
-  try {
-    return await callSidecarApi('/api/session-migration/catalog', { method: 'GET' });
-  } catch {
-    return callSidecarApi('/api/settings', {
-      method: 'POST',
-      body: { __sessionMigrationAction: 'catalog' },
-    });
-  }
-}
-
 export async function fetchQuotaReservationLog() {
+  return callSidecarApi('/api/quota-reservation/log', { method: 'GET' });
+}
+
+export async function fetchLocalFeeds() {
   try {
-    return await callSidecarApi('/api/quota-reservation/log', { method: 'GET' });
+    const res = await callSidecarApi('/api/local-feeds', { method: 'GET' });
+    telemetryStore.setState({ localFeeds: res || { enabled: false, feeds: [] } });
+    return res;
   } catch {
-    return callSidecarApi('/api/settings', {
-      method: 'POST',
-      body: { __quotaReservationAction: 'log' },
-    });
+    return null;
   }
 }
 
-export async function executeSessionMigration(payload) {
-  let res;
+export async function fetchOverlayDiagnostics() {
   try {
-    res = await callSidecarApi('/api/session-migration/migrate', {
-      method: 'POST',
-      body: payload || {},
-    });
+    return await callSidecarApi('/api/overlay-diagnostics', { method: 'GET' });
   } catch {
-    res = await callSidecarApi('/api/settings', {
-      method: 'POST',
-      body: { __sessionMigrationAction: 'migrate', payload: payload || {} },
-    });
+    return null;
   }
-  if (res?.migratedCount > 0) {
-    void fetchTelemetry({ force: true }).catch(() => {});
-  }
-  return res;
-}
-
-export async function triggerPluginUpdate() {
-  const res = await callSidecarApi('/api/plugin-update', { method: 'POST', body: {} });
-  if (res?.ok && res?.restarting) {
-    await new Promise((r) => setTimeout(r, 1100));
-    if (
-      !isWindowOverlayMode() &&
-      typeof window !== 'undefined' &&
-      typeof window.location?.reload === 'function'
-    ) {
-      window.location.reload();
-      return res;
-    }
-  }
-  await fetchTelemetry({ force: true });
-  return res;
 }
 
 export function startAsyncTelemetryLoop(intervalMs = 2000) {
@@ -2273,20 +1964,13 @@ export function startAsyncTelemetryLoop(intervalMs = 2000) {
   loopActive = true;
   loopIntervalMs = intervalMs;
 
-  const resolveNextDelay = () => {
-    if (isWindowOverlayMode() && typeof document !== 'undefined' && document.hidden) {
-      return Math.max(loopIntervalMs, 8000);
-    }
-    return loopIntervalMs;
-  };
-
   const tick = async () => {
     pollTimer = null;
     if (!loopActive) return;
     await fetchTelemetry({ force: false });
     if (!loopActive || activeForceCount > 0) return;
     if (!pollTimer) {
-      pollTimer = setTimeout(tick, resolveNextDelay());
+      pollTimer = setTimeout(tick, loopIntervalMs);
     }
   };
   loopTickFn = tick;
@@ -2506,7 +2190,7 @@ export function resolveScopedConversation(
  * @returns {boolean}
  */
 export function isMacHostPlatform(telemetry) {
-  const p = String(telemetry?.hostPlatform || readInjectedWindowBridge()?.platform || '')
+  const p = String(telemetry?.hostPlatform || '')
     .trim()
     .toLowerCase();
   if (p) return p === 'darwin';

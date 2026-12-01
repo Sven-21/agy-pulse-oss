@@ -1,19 +1,19 @@
 // Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Antigravity IDE / 2.0 / CLI 独立后台守护进程 (`bridge-daemon.mjs`)。
+ * @fileoverview AGY Pulse 轻量后台守护进程 (`bridge-daemon.mjs`)。
  *
- * 由 `mcp-entry.mjs` 托管拉起（亦支持命令行 `--standalone` 直接启动），负责：
- * 1. 动态探测本机运行中的 `agy` (`daemon/hub_*.json` / `--hub` / `remote-control`) 或 `language_server` 端点；
- * 2. 当配置了 `USAGE_MONITOR_STANDALONE_PORT` 或 `settings.json` 中的 `standalonePort`（`1024..65535`）时，
- *    自动在后台托管独立 Web 监控端口，无需手工另开进程；
- * 3. 收到父进程 `SHUTDOWN_DISPOSE` 指令或终止信号时，主动清理独立端口并平滑退出。
+ * 由 `mcp-entry.mjs` 托管拉起（零 CDP 注入、零 DevTools 端口扫描、零宿主修改），仅负责：
+ * 1. 动态探测本机运行中的 `agy` / `language_server` 端点；
+ * 2. 当配置了 `USAGE_MONITOR_STANDALONE_PORT` 或 `settings.json` / `local/profile.json` 中的 `standalonePort`（`1024..65535`）时，
+ *    自动在后台托管独立 Web 监控与只读 `/pulse/v1/*` 端口；
+ * 3. 收到父进程 `SHUTDOWN_DISPOSE` 指令或终止信号时，平滑关闭监听端口并退出。
  */
 
 import { isDirectExecution } from './shared/entrypoint-utils.mjs';
 
 export async function startBridgeDaemon() {
   const [
-    { bootBundleVersion, bootWindowBridgeRuntime, setStandalonePortListener },
+    { bootBundleVersion, bootLocalMonitorRuntime, setStandalonePortListener },
     { computeRuntimeCodeVersion, loadSettings, normalizeStandalonePort },
     { createStandaloneWebServer, parseStandaloneCliArgs },
   ] = await Promise.all([
@@ -23,7 +23,6 @@ export async function startBridgeDaemon() {
   ]);
 
   let shuttingDown = false;
-  let sawShutdownDispose = false;
   let stdinBuf = '';
   let standaloneController = null;
   let activeStandalonePort = 0;
@@ -33,12 +32,11 @@ export async function startBridgeDaemon() {
   const envPinnedPort = envArgs.portExplicit ? normalizeStandalonePort(envArgs.port) : null;
 
   const triggerRestart = () => {
-    void shutdown({ disposeWindows: false, exitCode: 0 });
+    void shutdown({ exitCode: 0 });
   };
 
-  const controller = bootWindowBridgeRuntime({
+  const runtimeController = bootLocalMonitorRuntime({
     allowDynamicLs: true,
-    onRestart: triggerRestart,
   });
 
   const driftWatchTimer = setInterval(() => {
@@ -84,20 +82,19 @@ export async function startBridgeDaemon() {
             host: envArgs.host,
             port: nextPort,
             token: envArgs.token,
-            onRestart: triggerRestart,
             skipStartupDiscovery: true,
           });
           const status = await srv.start();
           standaloneController = srv;
           activeStandalonePort = nextPort;
-          console.error(`[usage-monitor] Auto-hosted standalone Web UI at ${status.url}`);
+          console.error(`[agy-pulse] Auto-hosted standalone Web UI at ${status.url}`);
         } catch (err) {
           if (err?.code === 'EADDRINUSE') {
             console.error(
-              `[usage-monitor] Standalone port ${nextPort} already in use; keeping existing listener.`
+              `[agy-pulse] Standalone port ${nextPort} already in use; keeping existing listener.`
             );
           } else {
-            console.error(`[usage-monitor] Auto-hosted standalone server skipped: ${err.message}`);
+            console.error(`[agy-pulse] Auto-hosted standalone server skipped: ${err.message}`);
           }
         }
       })
@@ -111,7 +108,7 @@ export async function startBridgeDaemon() {
   });
   scheduleStandaloneReconcile(resolveDesiredStandalonePort());
 
-  async function shutdown({ disposeWindows = false, exitCode = 0 } = {}) {
+  async function shutdown({ exitCode = 0 } = {}) {
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(driftWatchTimer);
@@ -122,7 +119,7 @@ export async function startBridgeDaemon() {
     forceTimer.unref?.();
     try {
       await Promise.allSettled([
-        controller?.stop?.({ disposeWindows }),
+        runtimeController?.stop?.(),
         standaloneController?.stop?.(),
       ]);
     } catch {
@@ -137,28 +134,27 @@ export async function startBridgeDaemon() {
   process.stdin.on('data', (chunk) => {
     stdinBuf += String(chunk || '');
     if (stdinBuf.includes('SHUTDOWN_DISPOSE')) {
-      sawShutdownDispose = true;
-      void shutdown({ disposeWindows: true, exitCode: 0 });
+      void shutdown({ exitCode: 0 });
     } else if (stdinBuf.length > 4096) {
       stdinBuf = stdinBuf.slice(-1024);
     }
   });
 
   process.stdin.on('end', () => {
-    void shutdown({ disposeWindows: sawShutdownDispose, exitCode: 0 });
+    void shutdown({ exitCode: 0 });
   });
   process.stdin.on('close', () => {
-    void shutdown({ disposeWindows: sawShutdownDispose, exitCode: 0 });
+    void shutdown({ exitCode: 0 });
   });
   process.on('SIGTERM', () => {
-    void shutdown({ disposeWindows: true, exitCode: 0 });
+    void shutdown({ exitCode: 0 });
   });
   process.on('SIGINT', () => {
-    void shutdown({ disposeWindows: true, exitCode: 0 });
+    void shutdown({ exitCode: 0 });
   });
 
   process.stdin.resume();
-  return controller;
+  return runtimeController;
 }
 
 if (isDirectExecution(import.meta.url)) {

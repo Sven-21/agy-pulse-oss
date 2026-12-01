@@ -976,17 +976,14 @@ test('post-compaction context preserves static channels + checkpoint summary, ca
   assert.equal(ctx2.assistantTokens, 600);
   assert.equal(ctx2.totalTokens, 31_100);
 
-  // Verify capsule 100% slot CSS, non-hardcoded compaction suffix color, and narrow-width top pill nav containment
+  // Verify non-hardcoded compaction suffix color and narrow-width top pill nav containment
   const stylesCss = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(stylesCss, /\.wm-ctx-seg\s*\{[^}]*width:\s*58px;/);
-  assert.match(stylesCss, /\.wm-ctx-pct\s*\{[^}]*max-width:\s*none;[^}]*overflow:\s*visible;[^}]*text-overflow:\s*clip;/s);
   assert.match(stylesCss, /\.data-table\s+tbody\s+tr\.is-compaction\s*\{[^}]*var\(--accent-primary\)/);
   assert.doesNotMatch(stylesCss, /\.data-table\s+tbody\s+tr\.is-compaction\s*\{[^}]*--metric-info/);
   assert.match(stylesCss, /\.long-pill-nav\s*\{[^}]*container-type:\s*inline-size;[^}]*minmax\(0,\s*1fr\)[^}]*overflow:\s*hidden;/s);
   assert.match(stylesCss, /\.pill-tab\s*\{[^}]*min-width:\s*0;/s);
   assert.match(stylesCss, /@container\s*\(max-width:\s*30em\)\s*\{[\s\S]*?\.pill-tab-badge\s*\{\s*display:\s*none\s*!important;/);
   assert.doesNotMatch(stylesCss, /\.structure-preview-canvas[^{]*\{[^}]*zoom:/, 'Structure preview must stay 1:1 without zoom distortion');
-  assert.match(stylesCss, /\.preview-capsule-bar\s*\{[^}]*"Google Sans Flex"/s);
 });
 
 test('P0 audit fixes: main/bridge-daemon import isolation, standalone lsAddr, dual-window stepRevision LRU, CORTEX_STEP_TYPE_FIND, preview i18n, and header render purity', async () => {
@@ -1143,15 +1140,14 @@ test('P1 audit fixes: shared third-party pool & route single-source, pure frozen
 
   assert.equal(normalizeI18nLanguage('system'), 'auto');
   assert.equal(typeof isEquivalentTelemetry, 'function');
-  assert.equal(BRIDGE_API_ROUTE_DEFS.length, 17);
-  assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/bridge/relaunch'));
-  assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/session-migration/catalog'));
-  assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/session-migration/migrate'));
+  assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/telemetry'));
   assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/export-file'));
   assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/reveal-file'));
   assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/quota-reservation/log'));
-  assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/host-i18n' && r.method === 'GET'));
-  assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/host-i18n' && r.method === 'POST'));
+  assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/local-feeds'));
+  assert.ok(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/overlay-diagnostics'));
+  assert.equal(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/bridge/relaunch'), false);
+  assert.equal(BRIDGE_API_ROUTE_DEFS.some((r) => r.path === '/api/host-i18n'), false);
 
   // 1. Third-party pool parity across backend, CLI statusline, and frontend metricRegistry
   const h = backendHarness();
@@ -1197,7 +1193,7 @@ test('P1 audit fixes: shared third-party pool & route single-source, pure frozen
   assert.equal(scoped.aggregated.recentSteps.length, 2);
   assert.equal(scoped.mainAgent.recentSteps.length, 1);
 
-  // 3. structurePreviewMock schema completeness & account preferences bundled for use
+  // 3. structurePreviewMock schema completeness & stripped account tab absent from bundle
   const mock = buildStructurePreviewTelemetry();
   assert.equal(typeof mock.activeConversation.context.compactionUsedTokens, 'number');
   assert.equal(mock.activeConversation.aggregated.agentId, 'all');
@@ -1205,8 +1201,8 @@ test('P1 audit fixes: shared third-party pool & route single-source, pure frozen
   assert.equal(mock.quotas.meta.hasOfficialData, true);
 
   const appJs = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  assert.equal(appJs.includes('SettingsAccountTab.js'), true);
-  assert.equal(appJs.includes('function renderQuotaRows('), true);
+  assert.equal(appJs.includes('SettingsAccountTab.js'), false);
+  assert.equal(appJs.includes('QuotaPoolsWidget'), true);
 });
 
 test('P2 audit fixes: standalone sqlite/proto-wire primitives, structured liveActivity/agent/media i18n, full en-US SVG charts, controlled LiveActivityWidget reuse, and shared Mock DOM', async () => {
@@ -1260,7 +1256,6 @@ test('P2 audit fixes: standalone sqlite/proto-wire primitives, structured liveAc
     } = await import('../src/core/formatters.js');
     const { formatTurnPromptText } = await import('../src/components/widgets/StepTableWidget.js');
     const { LiveActivityWidget } = await import('../src/components/widgets/LiveActivityWidget.js');
-    const { buildCapsuleSlotContext } = await import('../src/components/widgets/CapsuleBarWidget.js');
     const { createModelFitChart, createSessionLineChart } = await import(
       '../src/components/charts/SessionStepCharts.js'
     );
@@ -1386,13 +1381,6 @@ test('P2 audit fixes: standalone sqlite/proto-wire primitives, structured liveAc
     trendChart.update(hmSlots);
     assert.equal(/[\u4e00-\u9fff]/.test(trendChart.el.textContent), false);
     trendChart.destroy();
-
-    const slotCtx = buildCapsuleSlotContext(
-      { activeConversation: { isRunning: true, stepCount: 2, latestTokPerSec: 64.5, context: { totalTokens: 64000, limitTokens: 256000 } } },
-      {}
-    );
-    assert.equal(slotCtx.usedPct, 25);
-    assert.equal(slotCtx.tps, 64.5);
 
     setI18nLanguage('zh-CN');
   } finally {

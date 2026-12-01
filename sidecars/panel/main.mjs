@@ -1,17 +1,19 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Antigravity Usage Monitor 面板 Sidecar HTTP 服务入口。
+ * @fileoverview AGY Pulse 面板 Sidecar HTTP 服务入口 (`main.mjs`)。
  *
  * 职责边界：
- * - 提供前端静态资产路由（`/`、`/app.js`、`/styles.css`，每次请求从磁盘读取最新产物）；
- * - 提供严格同端口 Loopback 受保护的 JSON API 路由；
- * - 在真实宿主环境中通过 `node:worker_threads` 托管 `./backend/sidecar-worker.mjs`：
- *   当插件在客户端未关闭时执行自更新或外部覆盖文件，主进程保持常驻不退出（守护 `SidecarApp` 宿主端口不断连），
- *   仅在后台毫秒级平滑替换为全新 V8 Isolate 的 Worker 实例并复用桥接端口，彻底消除热更新后的「重试中」失联问题。
+ * - 提供前端静态资产路由（`/`、`/app.js`、`/styles.css`）；
+ * - 提供严格同端口 Loopback 受保护的内部 `/api/*` 与只读 `/pulse/v1/*` 路由；
+ * - 在真实宿主环境中通过 `node:worker_threads` 托管 `./backend/sidecar-worker.mjs`。
  */
 
 import { Worker } from 'node:worker_threads';
 import { Response, SidecarApp } from 'sidecar_sdk';
-import { BRIDGE_API_ROUTE_DEFS } from './shared/window-bridge-protocol.mjs';
+import {
+  BRIDGE_API_ROUTE_DEFS,
+  PULSE_API_ROUTE_DEFS,
+} from './shared/window-bridge-protocol.mjs';
 import { isLocalHostRequest, readLocalAsync } from './backend/http-helpers.mjs';
 
 const app = new SidecarApp();
@@ -21,10 +23,6 @@ const NO_STORE_HEADERS = { 'Cache-Control': 'no-store, no-cache, must-revalidate
 const isTestHarnessEnv =
   String(process?.env?.ANTIGRAVITY_LS_ADDRESS || '').trim() === 'test.invalid' ||
   typeof Worker !== 'function';
-
-// ---------------------------------------------------------------------------
-// 热可替换后端 Worker 监督器（仅在真实宿主运行时启用，测试沙箱直接走内存分发）
-// ---------------------------------------------------------------------------
 
 let activeWorker = null;
 let workerSwapPromise = null;
@@ -147,22 +145,36 @@ function getTestHarnessApiModule() {
   return testHarnessApiModulePromise;
 }
 
-async function forwardApiCall(pathname, method, data) {
+async function forwardApiCall(pathname, method, data, extra = {}) {
   if (isTestHarnessEnv) {
     if (typeof dispatchBridgeApiRequest === 'function') {
-      return dispatchBridgeApiRequest(pathname, method, data);
+      return dispatchBridgeApiRequest(pathname, method, data, extra);
     }
     const mod = await getTestHarnessApiModule();
-    return mod.dispatchBridgeApiRequest(pathname, method, data);
+    return mod.dispatchBridgeApiRequest(pathname, method, data, extra);
   }
   const upperMethod = String(method || 'GET').toUpperCase();
   try {
     const worker = await ensureActiveWorker();
-    return await sendWorkerMessage(worker, { type: 'api', pathname, method: upperMethod, data });
+    return await sendWorkerMessage(worker, {
+      type: 'api',
+      pathname,
+      method: upperMethod,
+      data,
+      remoteAddress: extra.remoteAddress || '127.0.0.1',
+      query: extra.query || {},
+    });
   } catch (err) {
     if (upperMethod === 'GET') {
       const retryWorker = await ensureActiveWorker();
-      return sendWorkerMessage(retryWorker, { type: 'api', pathname, method: upperMethod, data });
+      return sendWorkerMessage(retryWorker, {
+        type: 'api',
+        pathname,
+        method: upperMethod,
+        data,
+        remoteAddress: extra.remoteAddress || '127.0.0.1',
+        query: extra.query || {},
+      });
     }
     throw err;
   }
@@ -175,19 +187,9 @@ async function handleProtectedApi(pathname, method, data, req) {
       contentType: 'application/json',
     });
   }
-  if (
-    !isTestHarnessEnv &&
-    pathname === '/api/accounts/update' &&
-    req?.headers &&
-    !req.headers.origin &&
-    !req.headers['sec-fetch-site']
-  ) {
-    return new Response(JSON.stringify({ error: 'Forbidden non-webview account mutation' }), {
-      status: 403,
-      contentType: 'application/json',
-    });
-  }
-  const out = await forwardApiCall(pathname, method, data);
+  const remoteAddress = req?.socket?.remoteAddress || '127.0.0.1';
+  const query = data && typeof data === 'object' && method === 'GET' ? data : {};
+  const out = await forwardApiCall(pathname, method, data, { remoteAddress, query });
   return new Response(out.body, {
     status: out.status,
     contentType: out.contentType,
@@ -227,7 +229,7 @@ app.page(
 );
 
 // ---------------------------------------------------------------------------
-// 业务数据与控制 API 路由（统一源自 shared/window-bridge-protocol.mjs）
+// 内部 UI 业务数据路由
 // ---------------------------------------------------------------------------
 
 for (const route of BRIDGE_API_ROUTE_DEFS) {
@@ -244,13 +246,30 @@ for (const route of BRIDGE_API_ROUTE_DEFS) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// 严格只读回环 API (/pulse/v1/*)
+// ---------------------------------------------------------------------------
+
+for (const route of PULSE_API_ROUTE_DEFS) {
+  app.api(
+    route.path,
+    (data, req) => handleProtectedApi(route.path, 'GET', data, req),
+    'GET'
+  );
+  app.api(
+    route.path,
+    (data, req) => handleProtectedApi(route.path, 'POST', data, req),
+    'POST'
+  );
+}
+
 app.run();
 if (isTestHarnessEnv) {
-  if (typeof bootWindowBridgeRuntime === 'function') {
-    bootWindowBridgeRuntime({ allowDynamicLs: false });
+  if (typeof bootLocalMonitorRuntime === 'function') {
+    bootLocalMonitorRuntime({ allowDynamicLs: false });
   } else {
     void getTestHarnessApiModule().then((mod) =>
-      mod.bootWindowBridgeRuntime({ allowDynamicLs: false })
+      mod.bootLocalMonitorRuntime({ allowDynamicLs: false })
     );
   }
 } else {

@@ -36,12 +36,11 @@ import {
   saveJson,
 } from './config.mjs';
 import { getEndpointCacheStore } from './endpoint-registry.mjs';
-import { getContextWindowGroups, getContextWindowModels } from './context-windows.mjs';
 import { getCliStatusLineRuntimeStatus } from './cli-statusline-config.mjs';
 import { readLocalSummarySnapshot } from './cli-sqlite-reader.mjs';
 import { enumerateAndSyncConversations } from './local-scanner.mjs';
 import { ensureLsEndpointDiscovered } from './ls-discovery.mjs';
-import { callLsRpc, getContextModelCatalog, getOfficialQuotaSummary } from './ls-rpc.mjs';
+import { callLsRpc, getOfficialQuotaSummary } from './ls-rpc.mjs';
 import {
   computeStepCost,
   createStepModelResolver,
@@ -51,10 +50,13 @@ import {
 } from './model-pricing.mjs';
 import { getCloudStatus, getPricingPhaseEpoch, pricingCatalogRevision } from './pricing-catalog.mjs';
 import { buildOfficialQuotaPools } from './quota-pools.mjs';
-import { recordAccountQuotaSnapshot } from './account-quota-history.mjs';
+import {
+  getAccountQuotaHistoryPayload,
+  recordAccountQuotaSnapshot,
+} from './account-quota-history.mjs';
+import { computeQuotaBurnForecast } from './quota-forecast.mjs';
+import { getLocalOverlayDiagnostics } from './local-overlay.mjs';
 import { updatePoolQuotaReservationEstimates } from './quota-reservation.mjs';
-import { getDefaultCloudCodeProxyStatus } from './cloudcode-proxy.mjs';
-import { getDefaultWindowBridgeStatus } from './window-bridge.mjs';
 import {
   aggregateConsumptionPresetBundle,
   aggregateMultiWindowUsage,
@@ -936,12 +938,11 @@ async function readTelemetrySources(
   const localSummaries = isRemote
     ? { available: false, summariesObj: {}, sideQuestionParents: {} }
     : readLocalSummarySnapshot(undefined, { forceRefresh: forceQuotaRefresh });
-  const [allTrajRes, officialQuotaInfo, contextModelCatalog] = await Promise.all([
+  const [allTrajRes, officialQuotaInfo] = await Promise.all([
     localSummaries.available
       ? Promise.resolve(null)
       : callLsRpc('GetAllCascadeTrajectories', {}, 5000, endpoint).catch(() => ({})),
     userStatus ? getOfficialQuotaSummary(forceQuotaRefresh, currentAccountName, endpoint) : null,
-    getContextModelCatalog(endpoint),
   ]);
 
   const sessions = await enumerateAndSyncConversations({
@@ -955,7 +956,7 @@ async function readTelemetrySources(
     forceRefresh: forceQuotaRefresh,
     endpoint,
   });
-  return { officialQuotaInfo, contextModelCatalog, sessions };
+  return { officialQuotaInfo, localSummariesAvailable: localSummaries.available, sessions };
 }
 
 function getTelemetrySources(
@@ -1800,7 +1801,7 @@ export async function buildTelemetryPayloadInternal(
   const accountStatus = currentAccountName ? 'signedIn' :
     userStatus && !userStatus.userTier && !userStatus.planStatus ? 'signedOut' : 'unknown';
   const accountScope = accountStatus === 'signedOut' ? null : currentAccountName;
-  const { officialQuotaInfo, contextModelCatalog, sessions } = await getTelemetrySources(
+  const { officialQuotaInfo, localSummariesAvailable, sessions } = await getTelemetrySources(
     requestedConvId, forceQuotaRefresh, currentAccountName, accountScope, userStatus, endpoint
   );
   const { conversations, activeConvSummary, activeCascadeId } = sessions;
@@ -2347,6 +2348,26 @@ export async function buildTelemetryPayloadInternal(
     hasOfficialData: Boolean(officialQuotaInfo?.data),
   });
 
+  const cloudStatus = getCloudStatus();
+  const thresholds = normalizeQuotaThresholds(settings?.quotaThresholds);
+  const tightestPool = resolveTightestQuotaWindow(
+    { pools: sortedQuotaPools, weekly: weeklyQuota },
+    thresholds
+  );
+  const activeEmailLower = String(userStatus?.email || '').trim().toLowerCase();
+  const historyMap = activeEmailLower
+    ? getAccountQuotaHistoryPayload({ allowedEmails: [activeEmailLower] })
+    : {};
+  const tightestHistoryPoints =
+    tightestPool && activeEmailLower
+      ? historyMap?.[activeEmailLower]?.pools?.[tightestPool.poolKey]?.points || null
+      : null;
+  const burnForecast = computeQuotaBurnForecast({
+    tightestPool,
+    historyPoints: tightestHistoryPoints,
+    nowMs: Date.now(),
+  });
+
   const finalPayload = {
     timestamp: new Date().toISOString(),
     hostPlatform: process.platform || 'unknown',
@@ -2356,18 +2377,17 @@ export async function buildTelemetryPayloadInternal(
       label: endpointLabel,
     },
     uiBundleVersion,
-    windowBridge: getDefaultWindowBridgeStatus(),
-    cloudCodeProxy: getDefaultCloudCodeProxyStatus(),
+    lsConnected: Boolean(userStatus),
+    sources: {
+      lsConnected: Boolean(userStatus),
+      cliSqliteAvailable: Boolean(localSummariesAvailable),
+      catalogVersion: cloudStatus.catalogVersion || 'bundled',
+      catalogUpdatedAt: cloudStatus.catalogUpdatedAt || null,
+    },
+    localOverlay: getLocalOverlayDiagnostics(),
     cliStatusLine: getCliStatusLineRuntimeStatus(),
     settings,
-    contextWindowModels: getContextWindowGroups(getContextWindowModels(clientConfigs, contextModelCatalog)).map((group) => {
-      const latest = group.members.reduce((previous, id) => {
-        const reported = reportedContextLimits.get(id);
-        return reported && (!previous || reported.at > previous.at) ? reported : previous;
-      }, null);
-      return { ...group, reportedLimitTokens: latest?.tokens ?? null };
-    }),
-    cloudStatus: getCloudStatus(),
+    cloudStatus,
     account: {
       status: accountStatus,
       email: userStatus?.email || '',
@@ -2447,30 +2467,26 @@ export async function buildTelemetryPayloadInternal(
       monthlyYear: currentYear,
       monthlySeries,
     },
-    quotas: (() => {
-      const thresholds = normalizeQuotaThresholds(settings?.quotaThresholds);
-      const tightestPool = resolveTightestQuotaWindow(
-        { pools: sortedQuotaPools, weekly: weeklyQuota },
-        thresholds
-      );
-      return {
-        meta: {
-          fetchedAtMs: officialQuotaInfo?.fetchedAtMs || 0,
-          hasOfficialData: Boolean(officialQuotaInfo?.data),
-          isStale: Boolean(officialQuotaInfo?.isStale),
-          refreshFailed: Boolean(officialQuotaInfo?.refreshFailed),
-          error: officialQuotaInfo?.error || null,
-          errorMessage: officialQuotaInfo?.error || null,
-        },
-        activePool: activePoolQuota,
-        pools: sortedQuotaPools,
-        weekly: weeklyQuota,
-        weeklyCapacityEstimate,
-        thresholds,
-        tightestPool,
-        redline: tightestPool?.redline || resolveQuotaRedline(activePoolQuota?.remainingPct, thresholds),
-      };
-    })(),
+    quotas: {
+      meta: {
+        fetchedAtMs: officialQuotaInfo?.fetchedAtMs || 0,
+        hasOfficialData: Boolean(officialQuotaInfo?.data),
+        isStale: Boolean(officialQuotaInfo?.isStale),
+        refreshFailed: Boolean(officialQuotaInfo?.refreshFailed),
+        error: officialQuotaInfo?.error || null,
+        errorMessage: officialQuotaInfo?.error || null,
+      },
+      activePool: activePoolQuota,
+      pools: sortedQuotaPools,
+      weekly: weeklyQuota,
+      weeklyCapacityEstimate,
+      thresholds,
+      tightestPool,
+      redline: tightestPool?.redline || resolveQuotaRedline(activePoolQuota?.remainingPct, thresholds),
+      burnRatePctPerHour: burnForecast.burnRatePctPerHour,
+      etaHours: burnForecast.etaHours,
+      forecast: burnForecast.forecast,
+    },
     modelBreakdown,
   };
 

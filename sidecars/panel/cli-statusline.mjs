@@ -41,7 +41,7 @@ import {
 } from './backend/transcript-fallback.mjs';
 import {
   buildCliJsonStatusOutput,
-  ensureCliStatusLineConfigured,
+  buildCliStatusLineSnippet,
   formatCliStatusLineCapsule,
   normalizeCliStatusLineGaugeStyle,
 } from './backend/cli-statusline-config.mjs';
@@ -798,10 +798,8 @@ function selectCliActiveQuotaPool(quotas, modelHint = '') {
  */
 export function parseCliStatusLineArgs(argv = []) {
   const out = {
-    install: false,
-    uninstall: false,
+    print: false,
     help: false,
-    resetFlags: false,
     slotsRaw: null,
     preset: '',
     showMultiSession: null,
@@ -824,10 +822,8 @@ export function parseCliStatusLineArgs(argv = []) {
       }
       return '';
     };
-    if (flag === '--install') out.install = true;
-    else if (flag === '--uninstall') out.uninstall = true;
+    if (flag === '--print') out.print = true;
     else if (flag === '--help' || flag === '-h') out.help = true;
-    else if (flag === '--reset-flags') out.resetFlags = true;
     else if (flag === '--slots') out.slotsRaw = readVal();
     else if (flag === '--preset') out.preset = readVal().toLowerCase();
     else if (flag === '--style') out.style = normalizeCliStatusLineGaugeStyle(readVal());
@@ -865,7 +861,9 @@ export function buildPersistableStatusLineFlags(parsed) {
 
 function formatCliStatusLineHelp() {
   return [
-    'Antigravity Usage Monitor - CLI statusLine options:',
+    'AGY Pulse - Read-Only CLI statusLine options:',
+    '  --print [--preset compact|balanced|full] [--style pill|bar|compact]',
+    '                              Print a ready-to-paste JSON snippet for ~/.gemini/antigravity-cli/settings.json (never writes files)',
     '  --slots <list|auto>         Custom 1-6 slots (e.g. tps,ttft,session_cost,quota_auto,context)',
     '  --preset compact|balanced|full',
     '                              Built-in slot presets (3 / 5 / 6 slots)',
@@ -875,8 +873,6 @@ function formatCliStatusLineHelp() {
     '  --anomaly / --no-anomaly    Show or hide latest-step anomaly badge (! 503 / ! 429)',
     '  --lang zh-CN|en-US|auto     Override display language',
     '  --no-color                  Disable ANSI colors',
-    '  --install [flags...]        Install into ~/.gemini/antigravity-cli/settings.json',
-    '  --uninstall                 Remove managed statusLine from CLI settings',
     `Available slot keys: ${TOPBAR_SLOT_KEYS.join(', ')}`,
   ].join('\n');
 }
@@ -1053,19 +1049,10 @@ export async function runCliStatusLineMain(argv = process.argv.slice(2)) {
     process.stdout.write(`${formatCliStatusLineHelp()}\n`);
     return;
   }
-  if (cliArgs.install) {
+  if (cliArgs.print) {
     const extraFlags = buildPersistableStatusLineFlags(cliArgs);
-    const res = ensureCliStatusLineConfigured({
-      enabled: true,
-      extraFlags,
-      preserveManagedFlags: !cliArgs.resetFlags && !extraFlags && cliArgs.slotsRaw !== 'auto',
-    });
-    process.stdout.write(`${JSON.stringify(res)}\n`);
-    return;
-  }
-  if (cliArgs.uninstall) {
-    const res = ensureCliStatusLineConfigured({ enabled: false });
-    process.stdout.write(`${JSON.stringify(res)}\n`);
+    const snippet = buildCliStatusLineSnippet({ extraFlags });
+    process.stdout.write(`${JSON.stringify(snippet, null, 2)}\n`);
     return;
   }
 

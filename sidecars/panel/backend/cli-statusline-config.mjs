@@ -13,10 +13,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { writeTextFileAtomicSync } from './fs-atomic.mjs';
 import {
   HERE,
-  lsRuntimeEndpoint,
   normalizeCliStatusLineSlots,
   normalizeLanguageSetting,
   normalizeTopbarCapsuleSlots,
@@ -415,20 +413,21 @@ export function applyCliStatusLineToSettingsObject(
 }
 
 /**
- * 同步本插件在 `~/.gemini/antigravity-cli/settings.json` 中的托管 `statusLine` 配置。
+ * Builds a ready-to-paste JSON snippet for `~/.gemini/antigravity-cli/settings.json`.
+ * AGY Pulse NEVER mutates CLI settings.json automatically.
  *
  * @param {{
- *   enabled?: boolean,
  *   env?: Record<string, string|undefined>,
  *   homeDir?: string,
  *   scriptPath?: string,
  *   platform?: string,
  *   execPath?: string,
  *   nodeOnPath?: boolean,
+ *   extraFlags?: string,
+ *   stackWithDefault?: boolean,
  * }} [options]
  */
-export function ensureCliStatusLineConfigured({
-  enabled = true,
+export function buildCliStatusLineSnippet({
   env = process.env,
   homeDir = homedir(),
   scriptPath = '',
@@ -436,91 +435,69 @@ export function ensureCliStatusLineConfigured({
   execPath = process.execPath,
   nodeOnPath,
   extraFlags = '',
-  preserveManagedFlags = true,
-  forceReplaceCustom = false,
+  preset = '',
+  style = '',
+  slots = '',
+  stackWithDefault = false,
 } = {}) {
-  if (
-    lsRuntimeEndpoint.addr === 'test.invalid' &&
-    String(env?.USAGE_MONITOR_ALLOW_TEST_CLI_SETTINGS || '') !== '1'
-  ) {
-    return { checked: false, updated: false, reason: 'test_sandbox_skipped' };
-  }
-
-  const settingsPath = resolveCliSettingsPath(env, homeDir);
-  try {
-    const cliDir = dirname(settingsPath);
-    if (!existsSync(cliDir)) {
-      return { checked: true, updated: false, reason: 'cli_dir_missing', settingsPath };
-    }
-
-    let currentObj = {};
-    let eol = platform === 'win32' ? '\r\n' : '\n';
-    if (existsSync(settingsPath)) {
-      const rawText = readFileSync(settingsPath, 'utf8');
-      if (rawText.includes('\r\n')) eol = '\r\n';
-      else if (rawText.includes('\n')) eol = '\n';
-      const trimmed = rawText.replace(/^\uFEFF/, '').trim();
-      if (trimmed) {
-        try {
-          const parsed = JSON.parse(trimmed);
-          if (!isCliStatusPlainObject(parsed)) {
-            return { checked: true, updated: false, reason: 'non_object_json', settingsPath };
-          }
-          currentObj = parsed;
-        } catch {
-          return { checked: true, updated: false, reason: 'invalid_json', settingsPath };
-        }
-      }
-    } else if (!enabled) {
-      return { checked: true, updated: false, alreadyRemoved: true, settingsPath };
-    }
-
-    const resolvedScript =
-      scriptPath || resolvePreferredCliStatusLineScriptPath({ env, homeDir });
-    const hasNodePath =
-      typeof nodeOnPath === 'boolean' ? nodeOnPath : detectNodeOnSystemPath(env, platform);
-    const command = buildCliStatusLineCommand(resolvedScript, {
-      platform,
-      execPath,
-      nodeOnPath: hasNodePath,
-      extraFlags,
-    });
-
-    const applied = applyCliStatusLineToSettingsObject(currentObj, {
-      enabled,
+  const resolvedScript =
+    scriptPath || resolvePreferredCliStatusLineScriptPath({ env, homeDir });
+  const hasNodePath =
+    typeof nodeOnPath === 'boolean' ? nodeOnPath : detectNodeOnSystemPath(env, platform);
+  const flagParts = [];
+  if (typeof preset === 'string' && preset.trim()) flagParts.push(`--preset ${preset.trim()}`);
+  if (typeof style === 'string' && style.trim()) flagParts.push(`--style ${style.trim()}`);
+  if (typeof slots === 'string' && slots.trim()) flagParts.push(`--slots ${slots.trim()}`);
+  if (typeof extraFlags === 'string' && extraFlags.trim()) flagParts.push(extraFlags.trim());
+  const command = buildCliStatusLineCommand(resolvedScript, {
+    platform,
+    execPath,
+    nodeOnPath: hasNodePath,
+    extraFlags: flagParts.join(' '),
+  });
+  return {
+    statusLine: {
+      type: 'command',
       command,
-      preserveManagedFlags: extraFlags ? false : preserveManagedFlags,
-      forceReplaceCustom,
-    });
-    if (!applied.changed) {
-      return {
-        checked: true,
-        updated: false,
-        ...applied,
-        command,
-        settingsPath,
-      };
-    }
+      enabled: true,
+      padding: 0,
+      stack_with_default: Boolean(stackWithDefault),
+    },
+  };
+}
 
-    const serialized = `${JSON.stringify(applied.object, null, 2).replace(/\n/g, eol)}${eol}`;
-    writeTextFileAtomicSync(settingsPath, serialized);
-
-    return {
-      checked: true,
-      updated: true,
-      ...applied,
-      command,
-      settingsPath,
-    };
-  } catch (err) {
-    return {
-      checked: true,
-      updated: false,
-      reason: 'io_error',
-      error: err?.message || String(err),
-      settingsPath,
-    };
-  }
+/**
+ * Strict read-only no-op stub: AGY Pulse NEVER writes `~/.gemini/antigravity-cli/settings.json`.
+ * Users opt in manually via `node sidecars/panel/cli-statusline.mjs --print`.
+ */
+export function ensureCliStatusLineConfigured({
+  env = process.env,
+  homeDir = homedir(),
+  scriptPath = '',
+  platform = process.platform,
+  execPath = process.execPath,
+  nodeOnPath,
+  extraFlags = '',
+} = {}) {
+  const status = getCliStatusLineRuntimeStatus({ env, homeDir });
+  const snippet = buildCliStatusLineSnippet({
+    env,
+    homeDir,
+    scriptPath,
+    platform,
+    execPath,
+    nodeOnPath,
+    extraFlags,
+  });
+  return {
+    checked: true,
+    readOnly: true,
+    updated: false,
+    reason: 'read_only_cli_settings',
+    command: snippet.statusLine.command,
+    snippet,
+    status,
+  };
 }
 
 // ---------------------------------------------------------------------------

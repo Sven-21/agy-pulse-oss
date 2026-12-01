@@ -1,11 +1,13 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 无 `sidecar_sdk` 依赖的独立 Web 监控 HTTP 服务端 (`standalone-server.mjs`)。
  *
  * 面向无头 Linux CLI (`agy` / `agy remote-control serve`)、SSH 端口转发 (`ssh -L`) 与受保护远程访问场景：
- * 1. 默认严格绑定 `127.0.0.1`（本机浏览器或 `ssh -L` 零配置直连，校检回环地址与同端口 Host/Origin）；
+ * 1. 默认严格绑定 `127.0.0.1`（本机浏览器或 `ssh -L` 零配置直连）；
  * 2. 若显式绑定非回环地址（如 `0.0.0.0`、`::` 或局域网 IP），强制要求配置 `--token <secret>` 或
- *    `USAGE_MONITOR_STANDALONE_TOKEN`，拒绝无鉴权公网/局域网裸奔启动；
- * 3. 完整托管四分页 Web 面板（`/`、`/app.js`、`/styles.css`、`/preload.js` 兼容桩）与 `/api/*` 路由。
+ *    `USAGE_MONITOR_STANDALONE_TOKEN`；
+ * 3. 完整托管四分页 Web 面板（`/`、`/app.js`、`/styles.css`、`/preload.js`）、内部 `/api/*`
+ *    以及严格只读回环 `/pulse/v1/*`（含 `local/profile.json` 声明的 `apiAliases`）。
  */
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
@@ -15,25 +17,21 @@ import {
   isLocalHostRequest,
   readLocalAsync,
 } from './api-actions.mjs';
-import { loadSettings, lsRuntimeEndpoint, setLsRuntimeEndpoint } from './config.mjs';
+import { lsRuntimeEndpoint, setLsRuntimeEndpoint } from './config.mjs';
 import { flushAllEndpointCachesNow } from './endpoint-registry.mjs';
+import { loadLocalOverlayState } from './local-overlay.mjs';
 import { ensureLsEndpointDiscovered } from './ls-discovery.mjs';
-import { ensureCliStatusLineConfigured } from './cli-statusline-config.mjs';
-import { syncCloudCatalog } from './plugin-updater.mjs';
+import { readInstalledPluginVersion } from './pricing-catalog.mjs';
+import { handlePulseApiRequest, resolvePulseApiRoute } from './pulse-api.mjs';
 
 const MAX_JSON_BODY_BYTES = 1024 * 1024;
-const AUTH_COOKIE_NAME = 'ag_um_token';
+const AUTH_COOKIE_NAME = 'agy_pulse_token';
+const LEGACY_AUTH_COOKIE_NAME = 'ag_um_token';
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate',
   'X-Content-Type-Options': 'nosniff',
 };
 
-/**
- * 判断绑定监听地址是否属于纯本机回环地址。
- *
- * @param {string} host
- * @returns {boolean}
- */
 export function isLoopbackBindHost(host) {
   const clean = String(host || '127.0.0.1')
     .trim()
@@ -100,14 +98,14 @@ function extractBearerToken(authHeader) {
 
 function renderTokenLoginHtml(hasError = false) {
   const errHtml = hasError
-    ? '<p class="err">访问令牌无效，请核对后重新输入。</p>'
+    ? '<p class="err">Invalid access token. Please verify and try again.</p>'
     : '';
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>用量监控 · 访问验证</title>
+  <title>AGY Pulse · Access Verification</title>
   <style>
     :root { color-scheme: dark light; }
     * { box-sizing: border-box; }
@@ -117,7 +115,7 @@ function renderTokenLoginHtml(hasError = false) {
       display: flex;
       align-items: center;
       justify-content: center;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: #131720;
       color: #e6ebf2;
       padding: 16px;
@@ -161,26 +159,20 @@ function renderTokenLoginHtml(hasError = false) {
 </head>
 <body>
   <form class="card" method="POST" action="/api/standalone-auth">
-    <h1>Antigravity Usage Monitor</h1>
-    <p>当前独立监控服务已启用访问令牌保护，请输入 Token 继续。</p>
+    <h1>AGY Pulse</h1>
+    <p>This standalone monitor requires an access token to continue.</p>
     ${errHtml}
-    <input type="password" name="token" placeholder="输入 --token 访问密钥" autocomplete="current-password" required autofocus>
-    <button type="submit">验证并进入面板</button>
+    <input type="password" name="token" placeholder="Enter --token secret" autocomplete="current-password" required autofocus>
+    <button type="submit">Continue</button>
   </form>
 </body>
 </html>`;
 }
 
-/**
- * 解析独立 Web 模式的命令行参数与环境变量。
- *
- * @param {string[]} [argv=[]]
- * @param {Record<string, string|undefined>} [env=process.env]
- * @param {{ defaultPort?: number }} [options]
- */
 export function parseStandaloneCliArgs(argv = [], env = process.env, { defaultPort = 8787 } = {}) {
   const out = {
     help: false,
+    demo: false,
     standaloneFlag: false,
     host: String(env.USAGE_MONITOR_STANDALONE_HOST || '127.0.0.1').trim() || '127.0.0.1',
     port: null,
@@ -209,6 +201,10 @@ export function parseStandaloneCliArgs(argv = [], env = process.env, { defaultPo
       out.help = true;
       continue;
     }
+    if (raw === '--demo') {
+      out.demo = true;
+      continue;
+    }
     if (raw === '--standalone') {
       out.standaloneFlag = true;
       continue;
@@ -228,7 +224,7 @@ export function parseStandaloneCliArgs(argv = [], env = process.env, { defaultPo
     if (flag === '--port' || flag === '-p') {
       const num = Number(readVal().trim());
       if (!Number.isInteger(num) || num < 0 || num > 65535) {
-        throw new Error(`Invalid --port value (expected 0..65535)`);
+        throw new Error('Invalid --port value (expected 0..65535)');
       }
       out.port = num;
       out.portExplicit = true;
@@ -259,27 +255,21 @@ export function parseStandaloneCliArgs(argv = [], env = process.env, { defaultPo
 
 export function formatStandaloneHelpText() {
   return [
-    'Antigravity Usage Monitor — Standalone Web Server (CLI / Remote Mode)',
+    'AGY Pulse - Standalone Web Monitor (Read-Only)',
     '',
     'Usage:',
     '  node sidecars/panel/standalone.mjs [options]',
     '',
     'Options:',
-    '  -p, --port <port>          HTTP listen port (default: 8787; 0 picks a random port)',
-    '  -H, --host <host>          Bind address (default: 127.0.0.1)',
-    '      --token <secret>       Access token (required when --host is non-loopback)',
-    '      --ls-addr <host:port>  Explicit Language Server / Hub address override',
-    '      --csrf-token <token>   Explicit Language Server CSRF token override',
-    '      --app-data-dir <dir>   Additional product data dir (e.g. ~/.gemini/antigravity-cli)',
-    '      --data-dir <dir>       Persistent cache & settings storage directory',
-    '  -h, --help                 Show this help message',
-    '',
-    'Examples:',
-    '  # 1) Recommended for headless Linux servers (use with ssh -L 8787:127.0.0.1:8787 user@host):',
-    '  node sidecars/panel/standalone.mjs --port 8787',
-    '',
-    '  # 2) Direct LAN / reverse-proxy bind (requires --token):',
-    '  node sidecars/panel/standalone.mjs --host 0.0.0.0 --port 8787 --token <your-secret>',
+    '  --port, -p <port>       Listening port (default: 8787)',
+    '  --host, -H <host>       Bind host (default: 127.0.0.1; non-loopback requires --token)',
+    '  --token <secret>        Access token for non-loopback or protected access',
+    '  --demo                  Start with deterministic demo fixtures (disables local overlay)',
+    '  --ls-addr <host:port>   Explicit Antigravity Language Server / Hub address',
+    '  --csrf-token <token>    Explicit Language Server CSRF token',
+    '  --data-dir <path>       Custom cache & settings directory',
+    '  --gemini-dir <path>     Custom .gemini base directory',
+    '  --help, -h              Show this help message',
   ].join('\n');
 }
 
@@ -287,73 +277,45 @@ function readRawBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
-    let settled = false;
     req.on('data', (chunk) => {
-      if (settled) return;
-      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       total += buf.length;
       if (total > maxBytes) {
-        settled = true;
         const err = new Error('Payload too large');
         err.statusCode = 413;
         reject(err);
-        req.resume();
+        req.destroy();
         return;
       }
       chunks.push(buf);
     });
-    req.on('end', () => {
-      if (settled) return;
-      settled = true;
-      resolve(Buffer.concat(chunks).toString('utf8'));
-    });
-    req.on('error', (err) => {
-      if (settled) return;
-      settled = true;
-      reject(err);
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
   });
 }
 
 function isSameOriginPostRequest(req) {
-  const secFetchSite = String(req.headers?.['sec-fetch-site'] || '').trim().toLowerCase();
-  if (secFetchSite === 'cross-site') return false;
+  const host = String(req.headers?.host || '').trim().toLowerCase();
   const origin = String(req.headers?.origin || '').trim();
   if (!origin) return true;
-  const host = String(req.headers?.host || '').trim().toLowerCase();
-  if (!host) return false;
   try {
-    const parsedOrigin = new URL(origin);
-    return parsedOrigin.host.toLowerCase() === host;
+    const u = new URL(origin);
+    return u.host.toLowerCase() === host;
   } catch {
     return false;
   }
 }
 
-/**
- * 创建独立 Web 监控服务器控制器。
- *
- * @param {{
- *   host?: string,
- *   port?: number,
- *   token?: string,
- *   lsAddr?: string,
- *   csrfToken?: string,
- *   handleApiRequest?: typeof dispatchBridgeApiRequest,
- *   readAssetFn?: typeof readLocalAsync,
- *   onRestart?: (() => void) | null,
- *   skipStartupDiscovery?: boolean
- * }} [options]
- */
 export function createStandaloneWebServer(options = {}) {
   const host = String(options.host || '127.0.0.1').trim() || '127.0.0.1';
-  const requestedPort = Number.isInteger(options.port) ? options.port : 8787;
+  const requestedPort = Number.isInteger(Number(options.port)) ? Number(options.port) : 8787;
   const token = String(options.token || '').trim();
+  const demoMode = Boolean(options.demo || options.demoMode);
   const loopbackHost = isLoopbackBindHost(host);
 
   if (!loopbackHost && !token) {
     throw new Error(
-      `Refusing to bind standalone server to non-loopback host "${host}" without --token <secret> (or USAGE_MONITOR_STANDALONE_TOKEN). Bind to 127.0.0.1 with SSH port forwarding (ssh -L), or configure an access token.`
+      `Refusing to bind non-loopback host "${host}" without --token (or USAGE_MONITOR_STANDALONE_TOKEN)`
     );
   }
 
@@ -362,31 +324,40 @@ export function createStandaloneWebServer(options = {}) {
   }
 
   const expectedCookieVal = token ? deriveCookieValue(token) : '';
-  const onRestart = typeof options.onRestart === 'function' ? options.onRestart : () => {};
+  const readAsset =
+    typeof options.readAssetFn === 'function' ? options.readAssetFn : readLocalAsync;
   const handleApi =
-    options.handleApiRequest ||
-    ((pathname, method, data) =>
-      dispatchBridgeApiRequest(pathname, method, data, { onRestart }));
-  const readAsset = options.readAssetFn || readLocalAsync;
+    typeof options.handleApiRequest === 'function'
+      ? options.handleApiRequest
+      : (pathname, method, data, extra) => dispatchBridgeApiRequest(pathname, method, data, extra);
+  const getDemoTelemetry =
+    typeof options.getDemoTelemetry === 'function' ? options.getDemoTelemetry : null;
+  const getDemoFeeds =
+    typeof options.getDemoFeeds === 'function' ? options.getDemoFeeds : null;
+  const getPulseTelemetry =
+    typeof options.getPulseTelemetry === 'function' ? options.getPulseTelemetry : null;
+  const getApiAliases =
+    typeof options.getApiAliases === 'function' ? options.getApiAliases : null;
 
   let server = null;
   let boundPort = 0;
 
   function sendResponse(res, status, contentType, body, extraHeaders = {}) {
-    const payload = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''), 'utf8');
-    res.writeHead(status, {
-      'Content-Type': contentType,
-      'Content-Length': payload.length,
-      ...NO_STORE_HEADERS,
-      ...extraHeaders,
-    });
-    res.end(payload);
+    const safeHeaders = { ...NO_STORE_HEADERS };
+    for (const [k, v] of Object.entries(extraHeaders || {})) {
+      // Never leak CORS headers on standalone or /pulse/v1/* responses
+      if (/^access-control-/i.test(k)) continue;
+      safeHeaders[k] = v;
+    }
+    safeHeaders['Content-Type'] = contentType;
+    res.writeHead(status, safeHeaders);
+    res.end(body);
   }
 
   function checkRequestAuthorized(req, urlObj) {
     if (!token) {
       if (!isLoopbackRemoteAddress(req.socket?.remoteAddress)) {
-        return { ok: false, status: 403, reason: 'Forbidden non-loopback client' };
+        return { ok: false, status: 403, reason: 'Loopback access only' };
       }
       if (!isLocalHostRequest(req)) {
         return { ok: false, status: 403, reason: 'Forbidden host or origin' };
@@ -394,30 +365,22 @@ export function createStandaloneWebServer(options = {}) {
       return { ok: true, viaQueryToken: false };
     }
 
+    const bearer = extractBearerToken(req.headers?.authorization);
+    if (bearer && safeEqualSecret(bearer, token)) {
+      return { ok: true, viaQueryToken: false };
+    }
     const headerToken = String(req.headers?.['x-usage-monitor-token'] || '').trim();
-    const bearerToken = extractBearerToken(req.headers?.authorization);
-    const hasExplicitHeaderAuth =
-      (headerToken && safeEqualSecret(headerToken, token)) ||
-      (bearerToken && safeEqualSecret(bearerToken, token));
-
-    if (hasExplicitHeaderAuth) {
+    if (headerToken && safeEqualSecret(headerToken, token)) {
       return { ok: true, viaQueryToken: false };
     }
-
-    if (req.method === 'POST' && !isSameOriginPostRequest(req)) {
-      return { ok: false, status: 403, reason: 'Forbidden cross-origin request' };
-    }
-
     const cookies = parseCookies(req.headers?.cookie);
-    if (cookies[AUTH_COOKIE_NAME] && safeEqualSecret(cookies[AUTH_COOKIE_NAME], expectedCookieVal)) {
+    const cookieVal = cookies[AUTH_COOKIE_NAME] || cookies[LEGACY_AUTH_COOKIE_NAME] || '';
+    if (cookieVal && safeEqualSecret(cookieVal, expectedCookieVal)) {
       return { ok: true, viaQueryToken: false };
     }
-
-    if (req.method === 'GET' || req.method === 'HEAD') {
-      const queryToken = urlObj.searchParams.get('token') || '';
-      if (queryToken && safeEqualSecret(queryToken, token)) {
-        return { ok: true, viaQueryToken: true };
-      }
+    const queryTok = String(urlObj.searchParams.get('token') || '').trim();
+    if (queryTok && safeEqualSecret(queryTok, token)) {
+      return { ok: true, viaQueryToken: true };
     }
 
     return { ok: false, status: 401, reason: 'Unauthorized: valid access token required' };
@@ -429,6 +392,7 @@ export function createStandaloneWebServer(options = {}) {
       const rawUrl = String(req.url || '/');
       const urlObj = new URL(rawUrl, 'http://127.0.0.1');
       const pathname = urlObj.pathname || '/';
+      const isRequestDemo = demoMode || urlObj.searchParams.get('demo') === '1';
 
       if (token && pathname === '/api/standalone-auth' && method === 'POST') {
         if (!isSameOriginPostRequest(req)) {
@@ -449,6 +413,57 @@ export function createStandaloneWebServer(options = {}) {
         });
         res.end();
         return;
+      }
+
+      // Check strict read-only loopback /pulse/v1/* (and local profile apiAliases) BEFORE general API
+      const overlay = demoMode ? { active: false, profile: {} } : loadLocalOverlayState();
+      const apiAliases = getApiAliases
+        ? getApiAliases()
+        : Array.isArray(overlay.profile?.apiAliases)
+          ? overlay.profile.apiAliases
+          : [];
+      const pulseRoute = resolvePulseApiRoute(pathname, apiAliases);
+      if (pulseRoute.matched) {
+        if (!isLoopbackRemoteAddress(req.socket?.remoteAddress) || !isLocalHostRequest(req)) {
+          sendResponse(
+            res,
+            403,
+            'application/json; charset=utf-8',
+            JSON.stringify({ error: 'Loopback access only' })
+          );
+          return;
+        }
+        const query = Object.fromEntries(urlObj.searchParams.entries());
+        const pulseRes = await handlePulseApiRequest({
+          pathname,
+          method,
+          query,
+          remoteAddress: req.socket?.remoteAddress || '127.0.0.1',
+          apiAliases,
+          version: readInstalledPluginVersion(),
+          overlayActive: overlay.active,
+          demoMode: isRequestDemo,
+          getTelemetry: async () => {
+            if (isRequestDemo && getDemoTelemetry) {
+              return getDemoTelemetry({ query });
+            }
+            if (getPulseTelemetry) {
+              return getPulseTelemetry({ query });
+            }
+            const tRes = await handleApi('/api/telemetry', 'GET', { range: 'today' });
+            return tRes?.body ? JSON.parse(tRes.body) : null;
+          },
+        });
+        if (pulseRes) {
+          sendResponse(
+            res,
+            pulseRes.status,
+            pulseRes.contentType,
+            pulseRes.body,
+            pulseRes.headers
+          );
+          return;
+        }
       }
 
       const auth = checkRequestAuthorized(req, urlObj);
@@ -486,11 +501,12 @@ export function createStandaloneWebServer(options = {}) {
           return;
         }
         if (pathname === '/preload.js') {
+          const demoFlagJs = demoMode ? 'window.__AGY_PULSE_DEMO__ = true;\n' : '';
           sendResponse(
             res,
             200,
             'application/javascript; charset=utf-8',
-            method === 'HEAD' ? '' : '/* standalone web mode */\n'
+            method === 'HEAD' ? '' : `/* standalone web mode */\n${demoFlagJs}`
           );
           return;
         }
@@ -512,19 +528,6 @@ export function createStandaloneWebServer(options = {}) {
       }
 
       if (pathname.startsWith('/api/')) {
-        if (pathname === '/api/accounts' || pathname === '/api/accounts/update') {
-          sendResponse(
-            res,
-            403,
-            'application/json; charset=utf-8',
-            JSON.stringify({
-              supported: false,
-              accounts: [],
-              error: 'unsupported',
-            })
-          );
-          return;
-        }
         if (pathname === '/api/export-file' || pathname === '/api/reveal-file') {
           sendResponse(
             res,
@@ -538,29 +541,34 @@ export function createStandaloneWebServer(options = {}) {
           );
           return;
         }
-        const remoteAddr = String(req.socket?.remoteAddress || '').trim();
-        const isLoopbackClient =
-          !remoteAddr ||
-          remoteAddr === '127.0.0.1' ||
-          remoteAddr === '::1' ||
-          remoteAddr === '::ffff:127.0.0.1';
-        if (pathname === '/api/host-i18n' && method === 'POST' && !isLoopbackClient) {
-          sendResponse(
-            res,
-            403,
-            'application/json; charset=utf-8',
-            JSON.stringify({
-              ok: false,
-              error: 'Host I18n mutations are only allowed from loopback clients',
-            })
-          );
+
+        if (isRequestDemo && method === 'GET' && pathname === '/api/telemetry' && getDemoTelemetry) {
+          const query = Object.fromEntries(urlObj.searchParams.entries());
+          const demoPayload = await getDemoTelemetry({ query });
+          sendResponse(res, 200, 'application/json; charset=utf-8', JSON.stringify(demoPayload));
           return;
         }
+
+        if (isRequestDemo && method === 'GET' && pathname === '/api/local-feeds' && getDemoFeeds) {
+          const demoFeeds = await getDemoFeeds({ query: Object.fromEntries(urlObj.searchParams.entries()) });
+          sendResponse(res, 200, 'application/json; charset=utf-8', JSON.stringify(demoFeeds));
+          return;
+        }
+
         let data = undefined;
         if (method === 'GET') {
           data = Object.fromEntries(urlObj.searchParams.entries());
           delete data.token;
         } else if (method === 'POST') {
+          if (!isSameOriginPostRequest(req)) {
+            sendResponse(
+              res,
+              403,
+              'application/json; charset=utf-8',
+              JSON.stringify({ error: 'Forbidden cross-origin POST request' })
+            );
+            return;
+          }
           const rawBody = await readRawBody(req, MAX_JSON_BODY_BYTES);
           if (rawBody.trim()) {
             try {
@@ -576,25 +584,6 @@ export function createStandaloneWebServer(options = {}) {
             }
           } else {
             data = {};
-          }
-          if (
-            pathname === '/api/settings' &&
-            data &&
-            typeof data === 'object' &&
-            typeof data.__hostI18nAction === 'string' &&
-            data.__hostI18nAction !== 'get' &&
-            !isLoopbackClient
-          ) {
-            sendResponse(
-              res,
-              403,
-              'application/json; charset=utf-8',
-              JSON.stringify({
-                ok: false,
-                error: 'Host I18n mutations are only allowed from loopback clients',
-              })
-            );
-            return;
           }
           if (
             pathname === '/api/settings' &&
@@ -624,7 +613,10 @@ export function createStandaloneWebServer(options = {}) {
           return;
         }
 
-        const out = await handleApi(pathname, method, data);
+        const out = await handleApi(pathname, method, data, {
+          remoteAddress: req.socket?.remoteAddress || '127.0.0.1',
+          demoMode: isRequestDemo,
+        });
         sendResponse(
           res,
           out?.status || 200,
@@ -656,16 +648,9 @@ export function createStandaloneWebServer(options = {}) {
     if (server && boundPort > 0) {
       return getStatus();
     }
-    if (!options.skipStartupDiscovery && lsRuntimeEndpoint.addr !== 'test.invalid') {
-      ensureCliStatusLineConfigured({ enabled: loadSettings().enableCliStatusLine !== false });
-      if (lsRuntimeEndpoint.baseUrl) {
-        syncCloudCatalog({ force: false }).catch(() => {});
-      } else {
-        ensureLsEndpointDiscovered({ force: false })
-          .then((ok) => {
-            if (ok) syncCloudCatalog({ force: false }).catch(() => {});
-          })
-          .catch(() => {});
+    if (!demoMode && !options.skipStartupDiscovery && lsRuntimeEndpoint.addr !== 'test.invalid') {
+      if (!lsRuntimeEndpoint.baseUrl) {
+        ensureLsEndpointDiscovered({ force: false }).catch(() => {});
       }
     }
 
@@ -712,6 +697,7 @@ export function createStandaloneWebServer(options = {}) {
       port: boundPort,
       loopbackOnly: loopbackHost,
       tokenProtected: Boolean(token),
+      demoMode,
       url: boundPort > 0 ? `http://${displayHost}:${boundPort}` : '',
     };
   }

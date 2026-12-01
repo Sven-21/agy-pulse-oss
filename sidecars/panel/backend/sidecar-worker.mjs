@@ -1,16 +1,15 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview Hot-reloadable backend Worker runtime (`sidecar-worker.mjs`) for `main.mjs`.
  *
- * Isolates all ESM backend modules (`api-actions.mjs`, `telemetry-builder.mjs`, `window-bridge.mjs`,
- * `pricing-catalog.mjs`, etc.) inside a dedicated V8 Worker isolate so plugin updates (in-app Git/ZIP
- * or external file overwrite while Antigravity is open) can tear down and respawn a fresh Worker
- * without ever exiting the parent `SidecarApp` process or losing its host-assigned HTTP port.
+ * Isolates ESM backend modules inside a dedicated V8 Worker isolate so file updates can
+ * reload cleanly without exiting the parent `SidecarApp` process.
  */
 
 import { parentPort } from 'node:worker_threads';
 import {
+  bootLocalMonitorRuntime,
   bootBundleVersion,
-  bootWindowBridgeRuntime,
   dispatchBridgeApiRequest,
 } from './api-actions.mjs';
 import { computeRuntimeCodeVersion } from './config.mjs';
@@ -30,9 +29,8 @@ function requestWorkerReload() {
   }
 }
 
-const bridgeController = bootWindowBridgeRuntime({
+const runtimeController = bootLocalMonitorRuntime({
   allowDynamicLs: true,
-  onRestart: requestWorkerReload,
 });
 
 const driftWatchTimer = setInterval(() => {
@@ -43,7 +41,7 @@ const driftWatchTimer = setInterval(() => {
       requestWorkerReload();
     }
   } catch {
-    // Ignore transient file stat errors while files are being overwritten
+    // Ignore transient file stat errors
   }
 }, 3000);
 driftWatchTimer.unref?.();
@@ -59,7 +57,7 @@ async function gracefulStop() {
     // Ignore cache flush errors
   }
   try {
-    await bridgeController?.stop?.({ disposeWindows: false });
+    await runtimeController?.stop?.();
   } catch {
     // Ignore shutdown errors
   }
@@ -84,7 +82,10 @@ parentPort?.on('message', async (msg) => {
         String(msg.pathname || ''),
         String(msg.method || 'GET'),
         msg.data,
-        { onRestart: requestWorkerReload }
+        {
+          remoteAddress: msg.remoteAddress || '127.0.0.1',
+          query: msg.query || {},
+        }
       );
       parentPort?.postMessage({
         type: 'api_result',

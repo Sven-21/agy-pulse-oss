@@ -1,20 +1,16 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Sidecar Webview 与主窗口双栖桥接共享的 API 路由分发与运行时引导层。
+ * @fileoverview Sidecar Webview 与独立 Web 服务共享的只读遥测与本地 API 路由分发层 (`api-actions.mjs`)。
  *
- * 与 `sidecar_sdk` 完全解耦，使同一套遥测聚合、偏好持久化、云端目录同步与自更新逻辑可同时服务于：
- * 1. Antigravity 2.0 客户端右侧辅助栏 (`main.mjs` -> `SidecarApp`)；
- * 2. Antigravity IDE / 2.0 后台守护桥接进程 (`mcp-entry.mjs` -> `bridge-daemon.mjs`)。
+ * 严格遵循 AGY Pulse 安全边界：
+ * - 零 CloudCode Proxy、零 OAuth/切号、零 CDP 宿主注入、零自动更新、零外联网络请求；
+ * - `/api/*` 仅提供内部 UI 遥测、设置保存/重置、缓存重建、本地导出、配额预占日志与本地 Feeds；
+ * - `/pulse/v1/*`（含 `local/profile.json` 中可选 `apiAliases`）经由 `pulse-api.mjs` 强制只读 GET、回环隔离与白名单投影。
  */
 
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { BRIDGE_API_ROUTE_DEFS, LOCAL_ENDPOINT_ID } from '../shared/window-bridge-protocol.mjs';
-import {
-  getAccountQuotaHistoryPayload,
-  getLatestRecordedHostEmail,
-} from './account-quota-history.mjs';
-import { handleAccountCredentialAction, warmAccountPublicListCache } from './account-switch.mjs';
-import { issueAccountActionNonce, verifyAccountActionNonce } from './account-vault-crypto.mjs';
 import {
   clearRemoteEndpointCaches,
   resolveEndpointContext,
@@ -24,67 +20,32 @@ import {
 import { isLocalHostRequest, readLocalAsync } from './http-helpers.mjs';
 import { revealLocalExportFile, writeLocalExportFile } from './file-exporter.mjs';
 import {
+  evaluateLocalFeeds,
+  getLocalOverlayDiagnostics,
+  loadLocalOverlayState,
+} from './local-overlay.mjs';
+import {
   clearScannerRuntimeMemos,
   collectAuthoritativeLiveCascadeIds,
 } from './local-scanner.mjs';
 import {
   SETTINGS_FILE,
   clearRuntimeCaches,
-  cloudSyncState,
   computeRuntimeCodeVersion,
-  createDefaultSettingsObject,
   inFlightRequests,
   isPlainObject,
+  loadBaselineSettingsWithOverlay,
   loadSettings,
   lsRuntimeEndpoint,
   normalizeFullSettings,
   normalizeModelDisplayMode,
-  normalizeModernUi,
-  normalizePluginUpdateMode,
-  normalizeWindowMountMode,
   saveJson,
 } from './config.mjs';
-import {
-  getContextWindowModels,
-  getContextWindowGroups,
-  isContextWindowSettingId,
-  isContextWindowOption,
-  resolveContextWindowOption,
-} from './context-windows.mjs';
 import { ensureLsEndpointDiscovered } from './ls-discovery.mjs';
-import { callLsRpc, getContextModelCatalog } from './ls-rpc.mjs';
-import {
-  performPluginUpdate,
-  scheduleSidecarRestart,
-  setSidecarRestartHandler,
-  syncCloudCatalog,
-} from './plugin-updater.mjs';
-import { getCloudStatus } from './pricing-catalog.mjs';
-import { buildTelemetryPayload, clearTelemetryBuilderMemo } from './telemetry-builder.mjs';
-import {
-  ensureDesktopLaunchEntriesConfigured,
-  triggerDesktopHostRelaunch,
-} from './desktop-launcher-config.mjs';
-import {
-  collectHostI18nUntranslatedFromActiveTargets,
-  ensureIdeRemoteDebuggingArgv,
-  getDefaultWindowBridgeStatus,
-  notifyHostI18nChanged,
-  notifyModelContextWindowsChanged,
-  notifyWindowOverlaySetting,
-  resolveDevToolsPortCandidates,
-  startDefaultWindowBridge,
-} from './window-bridge.mjs';
-import {
-  handleHostI18nGetRequest,
-  handleHostI18nPostAction,
-} from './host-i18n/index.mjs';
+import { readInstalledPluginVersion } from './pricing-catalog.mjs';
+import { handlePulseApiRequest, resolvePulseApiRoute } from './pulse-api.mjs';
 import { getQuotaReservationLogSnapshot } from './quota-reservation.mjs';
-import { getSessionMigrationCatalog, migrateSessions } from './session-migrator.mjs';
-import {
-  ensureCliStatusLineConfigured,
-  getCliStatusLineRuntimeStatus,
-} from './cli-statusline-config.mjs';
+import { buildTelemetryPayload, clearTelemetryBuilderMemo } from './telemetry-builder.mjs';
 
 export const bootBundleVersion = computeRuntimeCodeVersion();
 
@@ -199,11 +160,17 @@ function projectDisplayTelemetry(payload, requestedRevision) {
       ...agents.map((agent) => agent.agentId),
     ];
     const previous = displayStepsCache.get(cacheKey);
-    if (previous && isDeepStrictEqual(scope, previous.scope) &&
-        sourceSteps.every((steps, index) => (steps && previous.sources[index]?.deref() === steps) ||
-          haveSameDisplaySteps(previous.steps[index], steps))) {
+    if (
+      previous &&
+      isDeepStrictEqual(scope, previous.scope) &&
+      sourceSteps.every(
+        (steps, index) =>
+          (steps && previous.sources[index]?.deref() === steps) ||
+          haveSameDisplaySteps(previous.steps[index], steps)
+      )
+    ) {
       ({ revision, steps: projected } = previous);
-      previous.sources = sourceSteps.map((steps) => steps ? new WeakRef(steps) : undefined);
+      previous.sources = sourceSteps.map((steps) => (steps ? new WeakRef(steps) : undefined));
       displayStepsCache.delete(cacheKey);
       displayStepsCache.set(cacheKey, previous);
     } else {
@@ -217,7 +184,7 @@ function projectDisplayTelemetry(payload, requestedRevision) {
         scope,
         steps: projected,
         revision,
-        sources: sourceSteps.map((steps) => steps ? new WeakRef(steps) : undefined),
+        sources: sourceSteps.map((steps) => (steps ? new WeakRef(steps) : undefined)),
       });
     }
   }
@@ -229,15 +196,16 @@ function projectDisplayTelemetry(payload, requestedRevision) {
     activeConversation: {
       ...active,
       recentSteps: stepsUnchanged ? undefined : projected[0],
-      agents: agents.map((agent, index) => projected[index + 1]
-        ? { ...agent, recentSteps: stepsUnchanged ? undefined : projected[index + 1] }
-        : agent),
+      agents: agents.map((agent, index) =>
+        projected[index + 1]
+          ? { ...agent, recentSteps: stepsUnchanged ? undefined : projected[index + 1] }
+          : agent
+      ),
     },
   };
 }
 
 export async function executeTelemetryAction(data, opts = {}) {
-  const { onRestart = null } = opts || {};
   const epCtx = resolveActionEndpoint(data, opts);
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
@@ -248,20 +216,8 @@ export async function executeTelemetryAction(data, opts = {}) {
   ).trim();
   const convId = rawConvId && !/[\\/]|\.\./.test(rawConvId) ? rawConvId : '';
   const force = data?.force === '1' || data?.force === true;
-  if (lsRuntimeEndpoint.addr !== 'test.invalid') {
-    if (!isRemote && !lsRuntimeEndpoint.baseUrl) {
-      await ensureLsEndpointDiscovered({ force: false });
-    }
-    if (isRemote || lsRuntimeEndpoint.baseUrl) {
-      if (force && Date.now() - cloudSyncState.lastAttemptMs > 15_000) {
-        await Promise.race([
-          syncCloudCatalog({ force: true }).catch(() => {}),
-          new Promise((r) => setTimeout(r, 1200)),
-        ]);
-      } else {
-        syncCloudCatalog({ force: false }).catch(() => {});
-      }
-    }
+  if (lsRuntimeEndpoint.addr !== 'test.invalid' && !isRemote && !lsRuntimeEndpoint.baseUrl) {
+    await ensureLsEndpointDiscovered({ force: false });
   }
   const rawScope = String(data?.scope || '').trim();
   const scope =
@@ -283,32 +239,8 @@ export async function executeTelemetryAction(data, opts = {}) {
   trackEndpointRequestStart(epCtx.endpoint);
   try {
     payload = await buildTelemetryPayload(convId, force, filterOpts);
-  } catch (err) {
-    if (
-      lsRuntimeEndpoint.addr !== 'test.invalid' &&
-      bootBundleVersion &&
-      String(computeRuntimeCodeVersion()) !== String(bootBundleVersion)
-    ) {
-      if (typeof onRestart === 'function') {
-        onRestart();
-      } else {
-        scheduleSidecarRestart(150);
-      }
-    }
-    throw err;
   } finally {
     trackEndpointRequestEnd(epCtx.endpoint);
-  }
-  if (
-    bootBundleVersion &&
-    payload?.uiBundleVersion &&
-    String(payload.uiBundleVersion) !== String(bootBundleVersion)
-  ) {
-    if (typeof onRestart === 'function') {
-      onRestart();
-    } else {
-      scheduleSidecarRestart(150);
-    }
   }
   const isScopedConsumptionPayload =
     payload?.scope === 'consumption' || payload?.scope === 'consumption-presets';
@@ -331,25 +263,8 @@ function sanitizePositiveSettingNumber(val, fallback) {
 
 export function executeSettingsAction(data) {
   const current = loadSettings();
+  const overlay = loadLocalOverlayState();
   const payload = isPlainObject(data) ? stripEndpointField(data) : {};
-  const nextPluginUpdateMode =
-    payload.pluginUpdateMode !== undefined
-      ? normalizePluginUpdateMode(payload.pluginUpdateMode)
-      : typeof payload.autoUpdatePlugin === 'boolean'
-        ? payload.autoUpdatePlugin
-          ? 'auto'
-          : 'manual'
-        : normalizePluginUpdateMode(current.pluginUpdateMode, current.autoUpdatePlugin);
-  const nextWindowMountMode =
-    payload.windowMountMode !== undefined
-      ? normalizeWindowMountMode(payload.windowMountMode)
-      : typeof payload.enableWindowOverlay === 'boolean'
-        ? payload.enableWindowOverlay
-          ? current.windowMountMode === 'composer'
-            ? 'composer'
-            : 'dual'
-          : 'sidebar'
-        : normalizeWindowMountMode(current.windowMountMode, current.enableWindowOverlay);
   const nextModelDisplayMode =
     payload.modelDisplayMode !== undefined
       ? normalizeModelDisplayMode(payload.modelDisplayMode)
@@ -358,29 +273,24 @@ export function executeSettingsAction(data) {
           ? 'upstream'
           : 'short'
         : normalizeModelDisplayMode(current.modelDisplayMode, current.showUpstreamModel);
-  const nextModernUi =
-    payload.modernUi !== undefined
-      ? normalizeModernUi(payload.modernUi)
-      : payload.experimentalModernUi !== undefined
-        ? normalizeModernUi(payload.experimentalModernUi)
-        : normalizeModernUi(current.modernUi);
-  const updated = normalizeFullSettings({
-    ...current,
-    ...payload,
-    modernUi: nextModernUi,
-    modelContextWindows: current.modelContextWindows,
-    weeklyTokenBudget: sanitizePositiveSettingNumber(
-      payload.weeklyTokenBudget ?? payload.weeklyTokenLimit,
-      current.weeklyTokenBudget
-    ),
-    weeklyCostBudget: sanitizePositiveSettingNumber(
-      payload.weeklyCostBudget,
-      current.weeklyCostBudget
-    ),
-    modelDisplayMode: nextModelDisplayMode,
-    pluginUpdateMode: nextPluginUpdateMode,
-    windowMountMode: nextWindowMountMode,
-  });
+
+  const updated = normalizeFullSettings(
+    {
+      ...current,
+      ...payload,
+      weeklyTokenBudget: sanitizePositiveSettingNumber(
+        payload.weeklyTokenBudget ?? payload.weeklyTokenLimit,
+        current.weeklyTokenBudget
+      ),
+      weeklyCostBudget: sanitizePositiveSettingNumber(
+        payload.weeklyCostBudget,
+        current.weeklyCostBudget
+      ),
+      modelDisplayMode: nextModelDisplayMode,
+    },
+    overlay.profileLoaded ? overlay.profile : null
+  );
+  // UI saves write ONLY to settings.json (never mutate local/profile.json)
   if (!saveJson(SETTINGS_FILE, updated)) {
     return {
       ok: false,
@@ -390,34 +300,14 @@ export function executeSettingsAction(data) {
       body: JSON.stringify({ ok: false, error: 'Failed to persist settings' }),
     };
   }
-  const prevMountMode = normalizeWindowMountMode(
-    current.windowMountMode,
-    current.enableWindowOverlay
-  );
-  const contextWindowScopeChanged =
-    (updated.contextWindowMainEnabled !== false) !== (current.contextWindowMainEnabled !== false) ||
-    (updated.contextWindowSwarmEnabled === true) !== (current.contextWindowSwarmEnabled === true);
   const affectsBackendTelemetry =
     updated.weeklyLimitMode !== current.weeklyLimitMode ||
     updated.weeklyTokenBudget !== current.weeklyTokenBudget ||
     updated.weeklyCostBudget !== current.weeklyCostBudget ||
-    updated.enableWindowOverlay !== (current.enableWindowOverlay !== false) ||
-    updated.windowMountMode !== prevMountMode ||
-    contextWindowScopeChanged;
+    JSON.stringify(updated.quotaThresholds) !== JSON.stringify(current.quotaThresholds);
   inFlightRequests.clear();
   if (affectsBackendTelemetry) {
     clearTelemetryBuilderMemo();
-  }
-  if (
-    updated.enableWindowOverlay !== (current.enableWindowOverlay !== false) ||
-    updated.windowMountMode !== prevMountMode
-  ) {
-    void notifyWindowOverlaySetting(updated.enableWindowOverlay);
-  } else if (contextWindowScopeChanged) {
-    void notifyModelContextWindowsChanged();
-  }
-  if ((updated.enableCliStatusLine !== false) !== (current.enableCliStatusLine !== false)) {
-    ensureCliStatusLineConfigured({ enabled: updated.enableCliStatusLine !== false });
   }
   if (
     typeof standalonePortListener === 'function' &&
@@ -439,85 +329,10 @@ export function executeSettingsAction(data) {
   };
 }
 
-export async function executeModelContextWindowAction(data, opts = {}) {
-  const epCtx = resolveActionEndpoint(data, opts);
-  if (!epCtx.ok) {
-    return buildEndpointErrorResponse(epCtx);
-  }
-  const { modelId, option } = data || {};
-  const respond = (status, payload) => ({
-    status,
-    contentType: 'application/json',
-    headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify(payload),
-  });
-  if (!isContextWindowSettingId(modelId) || (option !== null && !isContextWindowOption(option))) {
-    return respond(400, { error: 'Invalid model context window' });
-  }
-
-  async function loadGroupsForEndpoint(targetEndpoint) {
-    const [{ userStatus }, catalog] = await Promise.all([
-      callLsRpc('GetUserStatus', {}, 5000, targetEndpoint),
-      getContextModelCatalog(targetEndpoint),
-    ]);
-    const configs = userStatus?.cascadeModelConfigData?.clientModelConfigs;
-    if (!Array.isArray(configs) || configs.length === 0) return null;
-    const models = getContextWindowModels(configs, catalog);
-    return getContextWindowGroups(models);
-  }
-
-  let group;
-  let verifiedHostConfigs = false;
-  trackEndpointRequestStart(epCtx.endpoint);
-  try {
-    let groups = null;
-    try {
-      groups = await loadGroupsForEndpoint(epCtx.endpoint);
-    } catch {
-      groups = null;
-    }
-    if (epCtx.isRemote && !groups) {
-      // 仅在远端 RPC 异常或未返回模型配置时安全回退本机校验；远端已成功返回时绝不放宽其档位限制
-      try {
-        groups = await loadGroupsForEndpoint(null);
-      } catch {
-        groups = null;
-      }
-    }
-    if (Array.isArray(groups)) {
-      verifiedHostConfigs = true;
-      group = groups.find(({ id }) => id === modelId);
-    }
-  } finally {
-    trackEndpointRequestEnd(epCtx.endpoint);
-  }
-  if (!verifiedHostConfigs) {
-    if (option !== null || modelId.startsWith('model:')) {
-      return respond(503, { error: 'Unable to verify the host model configuration' });
-    }
-  }
-  if (option !== null && (!group || resolveContextWindowOption(group, option) === null)) {
-    return respond(400, { error: 'This context window is not available for the selected model' });
-  }
-  const current = loadSettings();
-  for (const id of group?.members || []) delete current.modelContextWindows[id];
-  if (option === null) {
-    delete current.modelContextWindows[modelId];
-  } else {
-    current.modelContextWindows[modelId] = option;
-  }
-  if (!saveJson(SETTINGS_FILE, current)) {
-    return respond(500, { error: 'Failed to persist model context window' });
-  }
-  inFlightRequests.clear();
-  clearTelemetryBuilderMemo();
-  void notifyModelContextWindowsChanged();
-  return respond(200, { modelContextWindows: current.modelContextWindows });
-}
-
 export function executeResetSettingsAction() {
   const current = loadSettings();
-  const updated = createDefaultSettingsObject();
+  // Restores to local/profile.json baseline if present, otherwise Core defaults
+  const updated = loadBaselineSettingsWithOverlay();
   if (!saveJson(SETTINGS_FILE, updated)) {
     return {
       ok: false,
@@ -529,25 +344,6 @@ export function executeResetSettingsAction() {
   }
   inFlightRequests.clear();
   clearTelemetryBuilderMemo();
-  const prevMountMode = normalizeWindowMountMode(
-    current.windowMountMode,
-    current.enableWindowOverlay
-  );
-  if (
-    updated.enableWindowOverlay !== (current.enableWindowOverlay !== false) ||
-    updated.windowMountMode !== prevMountMode
-  ) {
-    void notifyWindowOverlaySetting(updated.enableWindowOverlay);
-  } else if (
-    Object.keys(current.modelContextWindows).length ||
-    current.contextWindowMainEnabled === false ||
-    current.contextWindowSwarmEnabled === true
-  ) {
-    void notifyModelContextWindowsChanged();
-  }
-  if ((updated.enableCliStatusLine !== false) !== (current.enableCliStatusLine !== false)) {
-    ensureCliStatusLineConfigured({ enabled: updated.enableCliStatusLine !== false });
-  }
   if (
     typeof standalonePortListener === 'function' &&
     Number(updated.standalonePort || 0) !== Number(current.standalonePort || 0)
@@ -605,243 +401,12 @@ export function executeRebuildCacheAction(data = undefined, opts = {}) {
   };
 }
 
-export async function executeCloudSyncAction() {
-  const cloudStatus = await syncCloudCatalog({ force: true });
-  clearTelemetryBuilderMemo();
-  return {
-    status: 200,
-    contentType: 'application/json',
-    headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify({ ok: !cloudStatus.lastSyncError, cloudStatus }),
-  };
-}
-
-export async function executePluginUpdateAction() {
-  const result = await performPluginUpdate({ isAuto: false });
-  return {
-    status: 200,
-    contentType: 'application/json',
-    headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify({ ...result, cloudStatus: getCloudStatus() }),
-  };
-}
-
-const NONCE_PROTECTED_ACCOUNT_ACTIONS = new Set([
-  'save',
-  'capture',
-  'switch',
-  'remove',
-  'loginStart',
-  'setPassword',
-  'unlockVault',
-  'lockVault',
-  'changePassword',
-  'disablePassword',
-  'resetVault',
-]);
-
-export async function executeAccountCredentialAction(data, opts = {}) {
-  const epCtx = resolveActionEndpoint(data, opts);
-  if (!epCtx.ok) {
-    return buildEndpointErrorResponse(epCtx);
-  }
-  if (epCtx.isRemote) {
-    return {
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'Cache-Control': 'no-store' },
-      body: JSON.stringify({ supported: false, accounts: [], error: 'unsupported' }),
-    };
-  }
-  const cleanData = stripEndpointField(data);
-  const action = cleanData?.action || 'list';
-  const riskAccepted =
-    opts?.bypassRiskCheck === true || loadSettings().accountSwitchRiskAccepted === true;
-  if (!riskAccepted) {
-    if (action !== 'list') {
-      return {
-        status: 200,
-        contentType: 'application/json',
-        headers: { 'Cache-Control': 'no-store' },
-        body: JSON.stringify({
-          error: 'riskNotAccepted',
-          actionNonce: issueAccountActionNonce(),
-        }),
-      };
-    }
-    const hostEmail = getLatestRecordedHostEmail();
-    return {
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'Cache-Control': 'no-store' },
-      body: JSON.stringify({
-        supported: process.platform === 'win32',
-        riskLocked: true,
-        accounts: [],
-        selectedEmail: '',
-        quotas: {},
-        quotaHistory: getAccountQuotaHistoryPayload({
-          allowedEmails: hostEmail ? [hostEmail] : [],
-        }),
-        actionNonce: issueAccountActionNonce(),
-      }),
-    };
-  }
-  if (NONCE_PROTECTED_ACCOUNT_ACTIONS.has(action) && !verifyAccountActionNonce(cleanData?.actionNonce)) {
-    return {
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'Cache-Control': 'no-store' },
-      body: JSON.stringify({
-        error: 'invalidActionNonce',
-        actionNonce: issueAccountActionNonce(),
-      }),
-    };
-  }
-  const result = await handleAccountCredentialAction({
-    ...(isPlainObject(cleanData) ? cleanData : {}),
-    action,
-    includeSecurity: true,
+export function executeExportFileAction(data, opts = {}) {
+  const result = writeLocalExportFile(data || {}, {
+    ...(opts?.exportDir ? { overrideDir: opts.exportDir } : {}),
+    ...(opts?.homeDir ? { homeDir: opts.homeDir } : {}),
+    ...(opts?.fallbackDataDir ? { fallbackDataDir: opts.fallbackDataDir } : {}),
   });
-  if (action === 'switch' && !result?.error) {
-    clearTelemetryBuilderMemo(LOCAL_ENDPOINT_ID);
-  }
-  const hostEmail = getLatestRecordedHostEmail();
-  const allowedHistoryEmails = Array.isArray(result?.accounts)
-    ? [...new Set([...result.accounts, ...(hostEmail ? [hostEmail] : [])])]
-    : hostEmail
-      ? [hostEmail]
-      : null;
-  const enriched =
-    result && typeof result === 'object'
-      ? {
-          ...result,
-          ...(action === 'list' || Array.isArray(result.accounts)
-            ? {
-                quotaHistory: getAccountQuotaHistoryPayload({
-                  allowedEmails: allowedHistoryEmails,
-                }),
-              }
-            : {}),
-          actionNonce: issueAccountActionNonce(),
-        }
-      : result;
-  return {
-    status: 200,
-    contentType: 'application/json',
-    headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify(enriched),
-  };
-}
-
-export async function executeBridgeRelaunchAction() {
-  ensureIdeRemoteDebuggingArgv({ enabled: true });
-  const launchConfig = await ensureDesktopLaunchEntriesConfigured({ enabled: true }).catch(
-    () => null
-  );
-  const result = await triggerDesktopHostRelaunch({
-    stalePortFiles: resolveDevToolsPortCandidates(),
-    readOnlyShortcutPaths: launchConfig?.readOnlyPaths || [],
-  });
-  return {
-    status: result.ok ? 200 : Number(result.status || 500),
-    contentType: 'application/json',
-    headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify(result),
-  };
-}
-
-export function executeCliStatusLineAction(rawAction) {
-  const action = String(rawAction || '').trim();
-  if (action !== 'force_install' && action !== 'clear_flags') {
-    return {
-      status: 400,
-      contentType: 'application/json',
-      headers: { 'Cache-Control': 'no-store' },
-      body: JSON.stringify({ ok: false, error: 'Unsupported CLI statusLine action' }),
-    };
-  }
-
-  let current = loadSettings();
-  if (action === 'force_install' && current.enableCliStatusLine === false) {
-    const nextSettings = normalizeFullSettings({
-      ...current,
-      enableCliStatusLine: true,
-    });
-    if (saveJson(SETTINGS_FILE, nextSettings)) {
-      current = nextSettings;
-    }
-  }
-
-  const result = ensureCliStatusLineConfigured({
-    enabled: true,
-    forceReplaceCustom: action === 'force_install',
-    preserveManagedFlags: false,
-  });
-  const cliStatusLine = getCliStatusLineRuntimeStatus();
-  const ok = Boolean(result?.updated || result?.alreadyConfigured || cliStatusLine.configured);
-  return {
-    status: ok ? 200 : 500,
-    contentType: 'application/json',
-    headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify({
-      ok,
-      action,
-      result,
-      cliStatusLine,
-      settings: current,
-    }),
-  };
-}
-
-export function executeSessionMigrationCatalogAction(data = undefined, opts = {}) {
-  const epCtx = resolveActionEndpoint(data, opts);
-  if (!epCtx.ok) {
-    return buildEndpointErrorResponse(epCtx);
-  }
-  if (epCtx.isRemote) {
-    return {
-      status: 200,
-      contentType: 'application/json',
-      headers: { 'Cache-Control': 'no-store' },
-      body: JSON.stringify({
-        available: false,
-        sqliteSupported: false,
-        clients: [],
-        sessionsByClient: {},
-        desktopProjects: [],
-        error: 'unsupported_remote',
-      }),
-    };
-  }
-  const catalog = getSessionMigrationCatalog();
-  return {
-    status: 200,
-    contentType: 'application/json',
-    headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify(catalog),
-  };
-}
-
-export function executeSessionMigrationMigrateAction(data = undefined, opts = {}) {
-  const epCtx = resolveActionEndpoint(data, opts);
-  if (!epCtx.ok) {
-    return buildEndpointErrorResponse(epCtx);
-  }
-  if (epCtx.isRemote) {
-    return {
-      status: 400,
-      contentType: 'application/json',
-      headers: { 'Cache-Control': 'no-store' },
-      body: JSON.stringify({ ok: false, error: 'unsupported_remote', results: [] }),
-    };
-  }
-  const cleanData = stripEndpointField(data);
-  const result = migrateSessions(cleanData);
-  if (result.migratedCount > 0) {
-    clearScannerRuntimeMemos(LOCAL_ENDPOINT_ID);
-    clearTelemetryBuilderMemo(LOCAL_ENDPOINT_ID);
-  }
   return {
     status: Number(result.status || (result.ok ? 200 : 400)),
     contentType: 'application/json',
@@ -850,11 +415,10 @@ export function executeSessionMigrationMigrateAction(data = undefined, opts = {}
   };
 }
 
-export function executeExportFileAction(data, opts = {}) {
-  const result = writeLocalExportFile(data || {}, {
-    ...(opts?.exportDir ? { overrideDir: opts.exportDir } : {}),
-    ...(opts?.homeDir ? { homeDir: opts.homeDir } : {}),
-    ...(opts?.fallbackDataDir ? { fallbackDataDir: opts.fallbackDataDir } : {}),
+export function executeRevealFileAction(data, opts = {}) {
+  const result = revealLocalExportFile(data?.filePath, {
+    ...(opts?.platform ? { platform: opts.platform } : {}),
+    ...(typeof opts?.spawnFn === 'function' ? { spawnFn: opts.spawnFn } : {}),
   });
   return {
     status: Number(result.status || (result.ok ? 200 : 400)),
@@ -874,11 +438,8 @@ export function executeQuotaReservationLogAction() {
   };
 }
 
-export async function executeHostI18nGetAction(opts = {}) {
-  const result = await handleHostI18nGetRequest({
-    bridgeStatus: getDefaultWindowBridgeStatus(),
-    ...(opts?.hostI18nManager ? { manager: opts.hostI18nManager } : {}),
-  });
+export async function executeLocalFeedsAction(opts = {}) {
+  const result = await evaluateLocalFeeds(opts);
   return {
     status: 200,
     contentType: 'application/json',
@@ -887,34 +448,12 @@ export async function executeHostI18nGetAction(opts = {}) {
   };
 }
 
-export async function executeHostI18nPostAction(data = {}, opts = {}) {
-  const out = await handleHostI18nPostAction(isPlainObject(data) ? data : {}, {
-    bridgeStatus: getDefaultWindowBridgeStatus(),
-    onChanged: typeof opts?.onHostI18nChanged === 'function' ? opts.onHostI18nChanged : notifyHostI18nChanged,
-    collectFromTargets:
-      typeof opts?.collectHostI18nUntranslated === 'function'
-        ? opts.collectHostI18nUntranslated
-        : collectHostI18nUntranslatedFromActiveTargets,
-    ...(opts?.hostI18nManager ? { manager: opts.hostI18nManager } : {}),
-  });
+export function executeOverlayDiagnosticsAction(opts = {}) {
   return {
-    status: Number(out?.status || 200),
+    status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify(out?.payload || { ok: false, error: 'Invalid host-i18n response' }),
-  };
-}
-
-export function executeRevealFileAction(data, opts = {}) {
-  const result = revealLocalExportFile(data?.filePath, {
-    ...(opts?.platform ? { platform: opts.platform } : {}),
-    ...(typeof opts?.spawnFn === 'function' ? { spawnFn: opts.spawnFn } : {}),
-  });
-  return {
-    status: Number(result.status || (result.ok ? 200 : 400)),
-    contentType: 'application/json',
-    headers: { 'Cache-Control': 'no-store' },
-    body: JSON.stringify(result),
+    body: JSON.stringify(getLocalOverlayDiagnostics(opts)),
   };
 }
 
@@ -923,23 +462,38 @@ const BRIDGE_ROUTE_LOOKUP = new Map(
 );
 
 export async function dispatchBridgeApiRequest(pathname, method, data, opts = undefined) {
-  const action = BRIDGE_ROUTE_LOOKUP.get(`${String(method || '').toUpperCase()}:${pathname}`);
+  const upperMethod = String(method || 'GET').toUpperCase();
+  const overlay = loadLocalOverlayState();
+  const apiAliases = Array.isArray(overlay.profile?.apiAliases) ? overlay.profile.apiAliases : [];
+  const pulseRoute = resolvePulseApiRoute(pathname, apiAliases);
+  if (pulseRoute.matched) {
+    const query =
+      isPlainObject(opts?.query)
+        ? opts.query
+        : upperMethod === 'GET' && isPlainObject(data)
+          ? data
+          : {};
+    return handlePulseApiRequest({
+      pathname,
+      method: upperMethod,
+      query,
+      remoteAddress: opts?.remoteAddress || '127.0.0.1',
+      apiAliases,
+      version: readInstalledPluginVersion(),
+      overlayActive: overlay.active,
+      demoMode: Boolean(opts?.demoMode),
+      getTelemetry:
+        typeof opts?.getTelemetry === 'function'
+          ? opts.getTelemetry
+          : () => buildTelemetryPayload('', false, { range: 'today' }),
+    });
+  }
+
+  const action = BRIDGE_ROUTE_LOOKUP.get(`${upperMethod}:${pathname}`);
   switch (action) {
     case 'telemetry':
       return executeTelemetryAction(data, opts);
     case 'settings':
-      if (isPlainObject(data) && data.__bridgeAction === 'relaunch') {
-        return executeBridgeRelaunchAction();
-      }
-      if (isPlainObject(data) && typeof data.__cliStatusLineAction === 'string') {
-        return executeCliStatusLineAction(data.__cliStatusLineAction);
-      }
-      if (isPlainObject(data) && data.__sessionMigrationAction === 'catalog') {
-        return executeSessionMigrationCatalogAction(data, opts);
-      }
-      if (isPlainObject(data) && data.__sessionMigrationAction === 'migrate') {
-        return executeSessionMigrationMigrateAction(data.payload || data, opts);
-      }
       if (isPlainObject(data) && data.__exportFileAction === 'save') {
         return executeExportFileAction(data.payload || data, opts);
       }
@@ -949,99 +503,47 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
       if (isPlainObject(data) && data.__quotaReservationAction === 'log') {
         return executeQuotaReservationLogAction();
       }
-      if (isPlainObject(data) && typeof data.__hostI18nAction === 'string') {
-        if (data.__hostI18nAction === 'get') {
-          return executeHostI18nGetAction(opts);
-        }
-        return executeHostI18nPostAction(
-          { ...(isPlainObject(data.payload) ? data.payload : {}), action: data.__hostI18nAction },
-          opts
-        );
-      }
       return executeSettingsAction(data);
-    case 'accounts_get':
-      return executeAccountCredentialAction(undefined, opts);
-    case 'accounts_update':
-      return executeAccountCredentialAction(data, opts);
-    case 'context_window':
-      return executeModelContextWindowAction(data, opts);
     case 'settings_reset':
       return executeResetSettingsAction();
     case 'cache_rebuild':
       return executeRebuildCacheAction(data, opts);
-    case 'cloud_sync':
-      return executeCloudSyncAction();
-    case 'plugin_update':
-      return executePluginUpdateAction();
-    case 'bridge_relaunch':
-      return executeBridgeRelaunchAction();
-    case 'session_migration_catalog':
-      return executeSessionMigrationCatalogAction(data, opts);
-    case 'session_migration_migrate':
-      return executeSessionMigrationMigrateAction(data, opts);
     case 'export_file':
       return executeExportFileAction(data, opts);
     case 'reveal_file':
       return executeRevealFileAction(data, opts);
     case 'quota_reservation_log':
       return executeQuotaReservationLogAction();
-    case 'host_i18n_get':
-      return executeHostI18nGetAction(opts);
-    case 'host_i18n_action':
-      return executeHostI18nPostAction(data, opts);
+    case 'local_feeds':
+      return executeLocalFeedsAction(opts);
+    case 'overlay_diagnostics':
+      return executeOverlayDiagnosticsAction(opts);
     default:
       return {
         status: 404,
         contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
         body: JSON.stringify({ error: 'Not found' }),
       };
   }
 }
 
 /**
- * 启动进程级双栖窗口桥接器（兼容 Sidecar 环境与独立后台守护进程环境）。
+ * 启动纯本地只读监控后台初始化（零 CDP 注入、零 CLI 配置写入、零远程网络拉取）。
  *
- * @param {{ allowDynamicLs?: boolean, onRestart?: () => void }} [options]
+ * @param {{ allowDynamicLs?: boolean }} [options]
  */
-export function bootWindowBridgeRuntime({ allowDynamicLs = false, onRestart = null } = {}) {
-  if (lsRuntimeEndpoint.addr === 'test.invalid') return null;
-  if (!allowDynamicLs && !lsRuntimeEndpoint.addr) return null;
+export function bootLocalMonitorRuntime({ allowDynamicLs = false } = {}) {
+  if (lsRuntimeEndpoint.addr === 'test.invalid') return { stop: async () => {} };
+  if (!allowDynamicLs && !lsRuntimeEndpoint.addr) return { stop: async () => {} };
 
-  const bootSettings = loadSettings();
-  ensureCliStatusLineConfigured({ enabled: bootSettings.enableCliStatusLine !== false });
-  if (allowDynamicLs && bootSettings.accountSwitchRiskAccepted === true) {
-    setTimeout(() => {
-      void warmAccountPublicListCache();
-    }, 80).unref?.();
+  if (!lsRuntimeEndpoint.baseUrl) {
+    ensureLsEndpointDiscovered({ force: false }).catch(() => {});
   }
 
-  const triggerRestart =
-    typeof onRestart === 'function' ? onRestart : () => scheduleSidecarRestart(150);
-  if (typeof onRestart === 'function') {
-    setSidecarRestartHandler(onRestart);
-  }
-
-  if (lsRuntimeEndpoint.baseUrl) {
-    syncCloudCatalog({ force: false }).catch(() => {});
-  } else {
-    ensureLsEndpointDiscovered({ force: false })
-      .then((ok) => {
-        if (ok) {
-          syncCloudCatalog({ force: false }).catch(() => {});
-        }
-      })
-      .catch(() => {});
-  }
-
-  return startDefaultWindowBridge({
-    handleApiRequest: (pathname, method, data, ctx) =>
-      dispatchBridgeApiRequest(pathname, method, data, {
-        onRestart: triggerRestart,
-        ...(ctx?.endpointId !== undefined ? { endpointId: ctx.endpointId } : {}),
-      }),
-    readAssetFn: readLocalAsync,
-    bootBundleVersion,
-    onVersionDrift: triggerRestart,
-  });
+  return {
+    stop: async () => {},
+  };
 }
 
+export const bootWindowBridgeRuntime = bootLocalMonitorRuntime;

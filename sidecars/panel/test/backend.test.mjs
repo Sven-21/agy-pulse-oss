@@ -1026,14 +1026,11 @@ test('saving preferences sends the same legacy values normalized by the backend'
   });
 
   await saveSettingsPatch({
-    windowMountMode: 'sidebar_only',
     topbarCapsuleSlots: ['step_cost', 'cost', 'none'],
     overviewMetrics: ['cost', 'tps'],
     weeklyLimitMode: 'tokens',
   });
   assert.deepEqual(patches[0], {
-    windowMountMode: 'sidebar',
-    enableWindowOverlay: false,
     topbarCapsuleSlots: ['cost'],
     overviewMetrics: ['step_cost', 'tps'],
     weeklyLimitMode: 'custom_tokens',
@@ -1049,45 +1046,30 @@ test('saving preferences sends the same legacy values normalized by the backend'
 
   const telemetryBeforeFailure = telemetryStore.getState().telemetry;
   failSave = true;
-  await assert.rejects(saveSettingsPatch({ windowMountMode: 'composer' }), /Failed to persist/);
+  await assert.rejects(saveSettingsPatch({ themeAccent: 'violet' }), /Failed to persist/);
   assert.equal(telemetryStore.getState().telemetry, telemetryBeforeFailure);
 });
 
-test('preferences schema defaults match pre-refactor UI, migrate legacy none slots, and support reset & cache rebuild', async () => {
-  // 1. Default schema matches v1.5.3 out-of-box UI (language='auto', modernUi=true)
+test('preferences schema defaults match AGY Pulse v2, migrate legacy none slots, and support reset & cache rebuild', async () => {
+  // 1. Default schema matches AGY Pulse v2 out-of-box UI
   const hDefault = backendHarness({});
   const def = hDefault.loadSettings();
+  assert.equal(def.settingsVersion, 2);
   assert.equal(def.language, 'auto');
   assert.equal(def.themeAccent, 'host');
   assert.equal(def.fontScale, 'md');
-  assert.equal(def.modernUi, true);
-  assert.equal(def.experimentalModernUi, true);
-
-  // Upgrading from v1.5.2 settings.json (with experimentalModernUi: false and no modernUi key) enables modernUi=true
-  const hFrom152 = backendHarness({ settings: { language: 'zh-CN', experimentalModernUi: false } });
-  const loadedFrom152 = hFrom152.loadSettings();
-  assert.equal(loadedFrom152.modernUi, true);
-  assert.equal(loadedFrom152.experimentalModernUi, true);
-  const optOutRes = hFrom152.executeSettingsAction({ modernUi: false });
-  assert.equal(optOutRes.ok, true);
-  assert.equal(optOutRes.updated.modernUi, false);
-  assert.equal(hFrom152.loadSettings().modernUi, false);
-  assert.equal(def.pluginUpdateMode, 'manual');
-  assert.equal(def.windowMountMode, 'dual');
-  assert.equal(def.enableWindowOverlay, true);
+  assert.equal(def.panelZoom, 1.0);
+  assert.equal(def.density, 'comfortable');
   assert.equal(def.showTopbarMultiSession, true);
   assert.equal(def.contextAgentMode, 'main');
-  assert.equal(def.enableCliStatusLine, true);
   assert.deepEqual([...def.topbarCapsuleSlots], ['tps', 'ttft', 'context']);
-  assert.deepEqual([...def.hoverModules], ['metrics', 'context', 'quotas']);
-  assert.deepEqual([...def.overviewModules], ['metrics', 'context', 'quotas', 'live_tasks']);
-  assert.deepEqual([...def.overviewMetrics], ['tps', 'ttft', 'avg_tps', 'step_cost']);
+  assert.deepEqual([...def.overviewModules], ['budget', 'metrics', 'context', 'live']);
+  assert.deepEqual([...def.overviewMetrics], ['tps', 'ttft', 'step_cost', 'session_cost']);
   assert.equal(def.showStepTurnRail, false);
   assert.equal(def.showStepAgentBadge, true);
   assert.equal(def.showStepSpeedColor, false);
   assert.equal(def.showStepFilterToolbar, false);
   assert.deepEqual([...def.stepTableColumns], ['step', 'model', 'tps', 'ttft', 'tokens_combo', 'cache', 'cost']);
-  assert.deepEqual({ ...def.modelContextWindows }, {});
 
   // 2. Legacy 3-slot ['context', 'none', 'quota_auto'] migrates cleanly to 2-item ['context', 'quota_auto']
   assert.deepEqual(
@@ -1101,26 +1083,23 @@ test('preferences schema defaults match pre-refactor UI, migrate legacy none slo
   );
   assert.deepEqual([...hDefault.normalizeTopbarCapsuleSlots(['none', 'none', 'none'])], ['context']);
 
-  // 3. Hover modules allow 0 items (explicit []), overviewModules & overviewMetrics require >= 1, stepTableColumns require >= 2
-  assert.deepEqual([...hDefault.normalizeHoverModules([])], []);
-  assert.deepEqual([...hDefault.normalizeOverviewModules([])], ['metrics']);
+  // 3. overviewModules & overviewMetrics require >= 1, stepTableColumns require >= 2
+  assert.deepEqual([...hDefault.normalizeOverviewModules([])], ['budget']);
   assert.deepEqual([...hDefault.normalizeOverviewMetrics([])], ['tps']);
   assert.deepEqual([...hDefault.normalizeStepTableColumns(['cost'])], ['cost', 'step']);
   assert.equal(hDefault.normalizeContextAgentMode('auto'), 'auto');
   assert.equal(hDefault.normalizeContextAgentMode('main'), 'main');
   assert.equal(hDefault.normalizeContextAgentMode('unknown'), 'main');
 
-  // 4. Updating preferences must not apply legacy global limits or bulk model updates
+  // 4. Updating preferences persists supported keys and strips legacy unsafe keys
   const saveRes = hDefault.executeSettingsAction({
     language: 'en-US',
     themeAccent: 'emerald',
     fontScale: 'lg',
     contextAgentMode: 'auto',
     topbarCapsuleSlots: ['context', 'tps', 'ttft', 'cost'],
-    hoverModules: ['metrics', 'context'],
     overviewModules: ['quotas', 'metrics'],
     overviewMetrics: ['avg_tps', 'cache_hit'],
-    enableCliStatusLine: false,
     showStepTurnRail: true,
     showStepAgentBadge: false,
     showStepSpeedColor: true,
@@ -1135,16 +1114,14 @@ test('preferences schema defaults match pre-refactor UI, migrate legacy none slo
   assert.equal(saveRes.updated.fontScale, 'lg');
   assert.equal(saveRes.updated.contextAgentMode, 'auto');
   assert.equal(saveRes.updated.topbarCapsuleSlots.length, 4);
-  assert.deepEqual([...saveRes.updated.hoverModules], ['metrics', 'context']);
-  assert.deepEqual([...saveRes.updated.overviewModules], ['quotas', 'metrics']);
+  assert.deepEqual([...saveRes.updated.overviewModules], ['budget', 'metrics']);
   assert.deepEqual([...saveRes.updated.overviewMetrics], ['avg_tps', 'cache_hit']);
-  assert.equal(saveRes.updated.enableCliStatusLine, false);
   assert.equal(saveRes.updated.showStepTurnRail, true);
   assert.equal(saveRes.updated.showStepAgentBadge, false);
   assert.equal(saveRes.updated.showStepSpeedColor, true);
   assert.equal(saveRes.updated.showStepFilterToolbar, true);
   assert.equal(saveRes.updated.contextLimitOverrideTokens, undefined);
-  assert.deepEqual({ ...saveRes.updated.modelContextWindows }, {});
+  assert.equal(saveRes.updated.modelContextWindows, undefined);
 
   const hWithSteps = backendHarness({
     settings: {
@@ -1169,10 +1146,10 @@ test('preferences schema defaults match pre-refactor UI, migrate legacy none slo
   const resetRes = hDefault.executeResetSettingsAction();
   assert.equal(resetRes.ok, true);
   assert.equal(resetRes.updated.language, 'auto');
-  assert.equal(resetRes.updated.modernUi, true);
+  assert.equal(resetRes.updated.panelZoom, 1.0);
+  assert.equal(resetRes.updated.density, 'comfortable');
   assert.equal(resetRes.updated.themeAccent, 'host');
   assert.equal(resetRes.updated.contextAgentMode, 'main');
-  assert.equal(resetRes.updated.enableCliStatusLine, true);
   assert.equal(resetRes.updated.showStepTurnRail, false);
   assert.equal(resetRes.updated.showStepAgentBadge, true);
   assert.equal(resetRes.updated.showStepSpeedColor, false);
@@ -1926,29 +1903,16 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
   assert.equal(h.isManagedCliStatusLineCommand('node "C:/legacy/path/cli-statusline.mjs"'), true);
   assert.equal(h.isManagedCliStatusLineCommand('python C:/custom/my-status.py'), false);
 
-  // Never overwrites user's third-party statusLine command
-  const customPreserved = h.applyCliStatusLineToSettingsObject(
-    { theme: 'dark', statusLine: { type: 'command', command: 'python ~/my-status.py', enabled: true } },
-    { enabled: true, command: 'node "/plugin/cli-statusline.mjs"' }
-  );
-  assert.equal(customPreserved.changed, false);
-  assert.equal(customPreserved.preservedCustom, true);
-
-  // Migrates legacy managed stack_with_default: true to single-line inline stack_with_default: false
-  const migratedStack = h.applyCliStatusLineToSettingsObject(
-    {
-      statusLine: {
-        type: 'command',
-        command: 'node C:/plugin/cli-statusline.mjs',
-        enabled: true,
-        padding: 0,
-        stack_with_default: true,
-      },
-    },
-    { enabled: true, command: 'node C:/plugin/cli-statusline.mjs' }
-  );
-  assert.equal(migratedStack.changed, true);
-  assert.equal(migratedStack.object.statusLine.stack_with_default, false);
+  // Read-only snippet generator never writes ~/.gemini/antigravity-cli/settings.json
+  const parsedSnippet = h.buildCliStatusLineSnippet({
+    scriptPath: '/plugin/cli-statusline.mjs',
+    preset: 'balanced',
+    style: 'pill',
+  });
+  assert.equal(parsedSnippet.statusLine.type, 'command');
+  assert.equal(parsedSnippet.statusLine.enabled, true);
+  assert.equal(parsedSnippet.statusLine.stack_with_default, false);
+  assert.ok(parsedSnippet.statusLine.command.includes('cli-statusline.mjs'));
 
   assert.deepEqual({ ...h.parseCliModelAndEffort('Gemini 4 Hydrogen (Medium)', 'medium') }, {
     modelName: 'Gemini 4 Hydrogen',
@@ -2120,19 +2084,19 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
       USAGE_MONITOR_ALLOW_TEST_CLI_SETTINGS: '1',
     };
 
-    const installOut = JSON.parse(
-      execFileSync(process.execPath, [statusLineScript, '--install'], {
+    const printOut = JSON.parse(
+      execFileSync(process.execPath, [statusLineScript, '--print'], {
         env: installEnv,
         encoding: 'utf8',
       }).trim()
     );
-    assert.equal(installOut.updated, true);
-    const writtenSettings = JSON.parse(readFileSync(cliSettingsFile, 'utf8'));
-    assert.equal(writtenSettings.selectedAuthType, 'oauth', 'Existing CLI settings preserved');
-    assert.equal(writtenSettings.statusLine.type, 'command');
-    assert.equal(writtenSettings.statusLine.enabled, true);
-    assert.equal(writtenSettings.statusLine.stack_with_default, false);
-    assert.ok(writtenSettings.statusLine.command.includes('cli-statusline.mjs'));
+    assert.equal(printOut.statusLine.type, 'command');
+    assert.equal(printOut.statusLine.enabled, true);
+    assert.equal(printOut.statusLine.stack_with_default, false);
+    assert.ok(printOut.statusLine.command.includes('cli-statusline.mjs'));
+    const untouchedSettings = JSON.parse(readFileSync(cliSettingsFile, 'utf8'));
+    assert.equal(untouchedSettings.selectedAuthType, 'oauth', 'Existing CLI settings preserved');
+    assert.equal(untouchedSettings.statusLine, undefined, 'CLI settings.json must NEVER be mutated');
 
     // Prepare real SQLite conversation + summaries + quota snapshot + custom user slot order
     const cid = '22222222-3333-4444-5555-666666666666';
@@ -2405,17 +2369,10 @@ test('provisions Antigravity CLI statusLine safely and renders live capsule from
     assert.equal(liveWrittenSnap.activeConversation.latestTokPerSec, 38.1);
     assert.ok(Number.isFinite(liveWrittenSnap.updatedAtMs) && liveWrittenSnap.updatedAtMs > 0);
 
-    // Verify uninstall removes managed statusLine while keeping other settings intact
-    const uninstallOut = JSON.parse(
-      execFileSync(process.execPath, [statusLineScript, '--uninstall'], {
-        env: installEnv,
-        encoding: 'utf8',
-      }).trim()
-    );
-    assert.equal(uninstallOut.updated, true);
-    const afterUninstall = JSON.parse(readFileSync(cliSettingsFile, 'utf8'));
-    assert.equal(afterUninstall.selectedAuthType, 'oauth');
-    assert.equal(afterUninstall.statusLine, undefined);
+    // Verify CLI settings.json was never touched by read-only CLI statusline execution
+    const stillUntouched = JSON.parse(readFileSync(cliSettingsFile, 'utf8'));
+    assert.equal(stillUntouched.selectedAuthType, 'oauth');
+    assert.equal(stillUntouched.statusLine, undefined);
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
@@ -2452,24 +2409,13 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
     h.extractManagedCliStatusLineFlags("node --input-type=module -e import('file:///C:/dir%20a/cli-statusline.mjs#autorun') -- --preset full"),
     '--preset full'
   );
-  const preservedFlags = h.applyCliStatusLineToSettingsObject(
-    {
-      statusLine: {
-        type: 'command',
-        command: 'node C:/plugin/cli-statusline.mjs --preset full --no-multi',
-        enabled: true,
-        padding: 0,
-        stack_with_default: true,
-      },
-    },
-    { enabled: true, command: 'node C:/plugin/cli-statusline.mjs' }
-  );
-  assert.equal(preservedFlags.changed, true);
-  assert.equal(
-    preservedFlags.object.statusLine.command,
-    'node C:/plugin/cli-statusline.mjs --preset full --no-multi',
-    'User flags appended via /statusline must survive daemon statusLine reconciliation'
-  );
+  const snippetWithFlags = h.buildCliStatusLineSnippet({
+    scriptPath: 'C:/plugin/cli-statusline.mjs',
+    preset: 'full',
+    style: 'bar',
+  });
+  assert.ok(snippetWithFlags.statusLine.command.includes('--preset full'));
+  assert.ok(snippetWithFlags.statusLine.command.includes('--style bar'));
 
   // 3. Inline flag parsing
   const parsedFlags = parseCliStatusLineArgs([
@@ -2708,24 +2654,16 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
       NO_COLOR: '1',
     };
 
-    const installCustom = JSON.parse(
-      execFileSync(process.execPath, [statusLineScript, '--install', '--preset', 'full', '--no-multi'], {
+    const printCustom = JSON.parse(
+      execFileSync(process.execPath, [statusLineScript, '--print', '--preset', 'full', '--no-multi'], {
         env,
         encoding: 'utf8',
       }).trim()
     );
-    assert.equal(installCustom.updated, true);
-    assert.ok(installCustom.command.includes('--preset full --no-multi'));
-
-    const reinstallBare = JSON.parse(
-      execFileSync(process.execPath, [statusLineScript, '--install'], {
-        env,
-        encoding: 'utf8',
-      }).trim()
-    );
-    assert.equal(reinstallBare.updated, false);
-    const savedCliSettings = JSON.parse(readFileSync(join(cliDir, 'settings.json'), 'utf8'));
-    assert.ok(savedCliSettings.statusLine.command.includes('--preset full --no-multi'));
+    assert.equal(printCustom.statusLine.type, 'command');
+    assert.ok(printCustom.statusLine.command.includes('--preset full'));
+    assert.ok(printCustom.statusLine.command.includes('--no-multi'));
+    assert.equal(existsSync(join(cliDir, 'settings.json')), false, '--print must never create settings.json');
 
     const inlineOut = execFileSync(
       process.execPath,
@@ -2756,6 +2694,7 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
       managedFlags: '',
     });
 
+    writeFileSync(join(cliDir, 'settings.json'), JSON.stringify(printCustom), 'utf8');
     const managedStatus = getCliStatusLineRuntimeStatus({
       env: { ANTIGRAVITY_GEMINI_DIR: tempRoot },
     });
@@ -2787,13 +2726,14 @@ test('CLI statusLine v1.5.4 upgrades: /statusline inline flags, preserved manage
       forceReplaceCustom: true,
       preserveManagedFlags: false,
     });
-    assert.equal(forceRestored.updated, true);
+    assert.equal(forceRestored.updated, false);
+    assert.equal(forceRestored.readOnly, true);
     assert.deepEqual(
       getCliStatusLineRuntimeStatus({ env: { ANTIGRAVITY_GEMINI_DIR: tempRoot } }),
       {
         installed: true,
-        configured: true,
-        preservedCustom: false,
+        configured: false,
+        preservedCustom: true,
         managedFlags: '',
       }
     );
@@ -2856,21 +2796,14 @@ test('v1.5 feedback settings schema: custom token combo DSL, 3-way model display
   assert.equal(h.normalizeModelDisplayMode(undefined, true), 'upstream');
   assert.equal(h.normalizeModelDisplayMode(undefined, false), 'short');
 
-  assert.equal(h.loadSettings().contextWindowRiskAccepted, false);
   const compactRes = h.executeSettingsAction({
     modelDisplayMode: 'upstream_compact',
-    popoverWidthMode: 'custom',
-    popoverWidth: 1500,
-    contextWindowRiskAccepted: true,
     stepTokenComboFormat: 'in:out:cache',
     stepTableColumns: ['step', 'model', 'tokens_io_cache', 'tokens_custom', 'cost'],
   });
   assert.equal(compactRes.ok, true);
   assert.equal(compactRes.updated.modelDisplayMode, 'upstream_compact');
   assert.equal(compactRes.updated.showUpstreamModel, true);
-  assert.equal(compactRes.updated.popoverWidthMode, 'custom');
-  assert.equal(compactRes.updated.popoverWidth, 1080, 'Clamped to MAX_POPOVER_WIDTH 1080');
-  assert.equal(compactRes.updated.contextWindowRiskAccepted, true);
   assert.equal(compactRes.updated.stepTokenComboFormat, 'in:out:cache');
   assert.deepEqual([...compactRes.updated.stepTableColumns], [
     'step',
@@ -2881,10 +2814,9 @@ test('v1.5 feedback settings schema: custom token combo DSL, 3-way model display
   ]);
 
   // Legacy caller passing { showUpstreamModel: false } cleanly resets modelDisplayMode -> 'short'
-  const legacyReset = h.executeSettingsAction({ showUpstreamModel: false, popoverWidth: 320 });
+  const legacyReset = h.executeSettingsAction({ showUpstreamModel: false });
   assert.equal(legacyReset.updated.modelDisplayMode, 'short');
   assert.equal(legacyReset.updated.showUpstreamModel, false);
-  assert.equal(legacyReset.updated.popoverWidth, 440, 'Clamped to MIN_POPOVER_WIDTH 440');
 
   // 3. Display projection retains inCostUsd / outCostUsd / cacheCostUsd for Sub2-style tooltips
   const dispOut = await h.executeTelemetryAction({

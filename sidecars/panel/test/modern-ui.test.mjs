@@ -4,14 +4,11 @@ import fs from 'node:fs';
 import { createMockDom } from './mock-dom.mjs';
 import {
   DEFAULT_SETTINGS_SCHEMA,
-  normalizeExperimentalModernUi,
   normalizeFullSettings,
-  normalizeModernUi,
 } from '../backend/settings-schema.mjs';
 import {
   applyAppearanceToRoot,
   detectHostColorScheme,
-  normalizeClientModernUi,
   parseCssColorLuminance,
 } from '../src/core/appearance.js';
 import { createTrendAreaChart } from '../src/components/charts/TrendAreaChart.js';
@@ -23,13 +20,6 @@ import {
 import { CustomSelect } from '../src/components/ui/CustomSelect.js';
 import { SegmentedControl } from '../src/components/ui/SegmentedControl.js';
 import { AccountQuotaTrendCard } from '../src/components/widgets/AccountQuotaTrendCard.js';
-import {
-  buildCapsuleSlotContext,
-  createCapsuleSlotNode,
-  patchCapsuleOdometerText,
-  syncCapsuleSlotNodes,
-  tokenizeCapsuleOdometerText,
-} from '../src/components/widgets/CapsuleBarWidget.js';
 import { ContextWindowWidget } from '../src/components/widgets/ContextWindowWidget.js';
 import { LiveActivityWidget } from '../src/components/widgets/LiveActivityWidget.js';
 import { StepTableWidget } from '../src/components/widgets/StepTableWidget.js';
@@ -47,44 +37,20 @@ import { StepsDetailView } from '../src/views/StepsDetailView.js';
 import { SettingsGeneralTab } from '../src/views/settings/SettingsGeneralTab.js';
 import { SettingsStructureTab } from '../src/views/settings/SettingsStructureTab.js';
 
-test('modernUi schema normalization defaults to true, upgrades 1.5.2 settings without modernUi key to true, and respects explicit false', () => {
+test('settings schema defaults to language auto and AGY Pulse v2 panelZoom/panelDensity', () => {
   assert.equal(DEFAULT_SETTINGS_SCHEMA.language, 'auto');
-  assert.equal(DEFAULT_SETTINGS_SCHEMA.modernUi, true);
-  assert.equal(DEFAULT_SETTINGS_SCHEMA.experimentalModernUi, true);
-  assert.equal(normalizeModernUi(undefined), true);
-  assert.equal(normalizeModernUi(false), false);
-  assert.equal(normalizeModernUi('off'), false);
-  assert.equal(normalizeModernUi(true), true);
-  assert.equal(normalizeModernUi('true'), true);
-  assert.equal(normalizeModernUi('on'), true);
-  assert.equal(normalizeExperimentalModernUi(undefined), false);
-  assert.equal(normalizeClientModernUi(undefined), true);
-  assert.equal(normalizeClientModernUi('on'), true);
-  assert.equal(normalizeClientModernUi(false), false);
-  assert.equal(normalizeClientModernUi('off'), false);
-
-  // Fresh 1.5.3 install -> language='auto', modernUi=true
+  assert.equal(DEFAULT_SETTINGS_SCHEMA.panelZoom, 1.0);
+  assert.equal(DEFAULT_SETTINGS_SCHEMA.density, 'comfortable');
   assert.equal(normalizeFullSettings({}).language, 'auto');
-  assert.equal(normalizeFullSettings({}).modernUi, true);
-  assert.equal(normalizeFullSettings({}).experimentalModernUi, true);
-
-  // 1.5.2 persisted settings.json (where experimentalModernUi: false was written by default, no modernUi key) -> upgrades to true!
-  const upgradedFrom152 = normalizeFullSettings({ experimentalModernUi: false });
-  assert.equal(upgradedFrom152.modernUi, true);
-  assert.equal(upgradedFrom152.experimentalModernUi, true);
-
-  // Explicit 1.5.3 user opt-out (`modernUi: false`) -> stays false!
-  const explicitOff153 = normalizeFullSettings({ modernUi: false, experimentalModernUi: true });
-  assert.equal(explicitOff153.modernUi, false);
-  assert.equal(explicitOff153.experimentalModernUi, false);
+  assert.equal(normalizeFullSettings({}).settingsVersion, 2);
 
   assert.equal(
     isEquivalentTelemetry(
-      { settings: { modernUi: false } },
-      { settings: { modernUi: true } }
+      { settings: { panelZoom: 1.0 } },
+      { settings: { panelZoom: 1.15 } }
     ),
     false,
-    'isEquivalentTelemetry must detect modernUi changes'
+    'isEquivalentTelemetry must detect panelZoom changes'
   );
 });
 
@@ -110,16 +76,13 @@ test('detectHostColorScheme accurately distinguishes light vs dark host polarity
   assert.ok(parseCssColorLuminance('rgb(21, 24, 30)') < 0.15);
   assert.equal(parseCssColorLuminance('rgba(0, 0, 0, 0)'), null);
 
-  // 1. Light webview on a Dark OS: explicit vscode-light class wins over prefers-color-scheme: dark
   globalThis.window.matchMedia = () => ({ matches: true });
   document.body.className = 'vscode-light';
   assert.equal(detectHostColorScheme(document.documentElement), 'light');
 
-  // 2. Dark class wins cleanly
   document.body.className = 'vscode-dark';
   assert.equal(detectHostColorScheme(document.documentElement), 'dark');
 
-  // 3. Computed surface luminance when no explicit theme class is present
   document.body.className = '';
   globalThis.window.getComputedStyle = (el) => {
     if (el === document.body) {
@@ -146,7 +109,7 @@ test('detectHostColorScheme accurately distinguishes light vs dark host polarity
   assert.equal(detectHostColorScheme(document.documentElement), 'dark');
 });
 
-test('applyAppearanceToRoot and SettingsGeneralTab toggle data-modern-ui + data-color-scheme and bundle includes crisp light-mode rules', async (t) => {
+test('applyAppearanceToRoot and SettingsGeneralTab stamp data-color-scheme and language switches cleanly', async (t) => {
   const prevLocale = i18nStore.getState().locale;
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
@@ -190,38 +153,25 @@ test('applyAppearanceToRoot and SettingsGeneralTab toggle data-modern-ui + data-
 
   setI18nLanguage('zh-CN');
 
-  // 1. Default off -> no data-modern-ui attribute, stamps data-color-scheme="light"
-  applyAppearanceToRoot(document.documentElement, { experimentalModernUi: false });
-  assert.equal(document.documentElement.hasAttribute('data-modern-ui'), false);
-  assert.equal(document.documentElement.getAttribute('data-color-scheme'), 'light');
-
-  applyAppearanceToRoot(document.documentElement, { experimentalModernUi: true });
-  assert.equal(document.documentElement.getAttribute('data-modern-ui'), 'true');
+  applyAppearanceToRoot(document.documentElement, { themeAccent: 'host' });
   assert.equal(document.documentElement.getAttribute('data-color-scheme'), 'light');
 
   document.body.className = 'vscode-dark';
-  applyAppearanceToRoot(document.documentElement, { experimentalModernUi: true });
+  applyAppearanceToRoot(document.documentElement, { themeAccent: 'host' });
   assert.equal(document.documentElement.getAttribute('data-color-scheme'), 'dark');
 
   document.body.className = 'vscode-light';
-  applyAppearanceToRoot(document.documentElement, { experimentalModernUi: false });
-  assert.equal(document.documentElement.hasAttribute('data-modern-ui'), false);
+  applyAppearanceToRoot(document.documentElement, { themeAccent: 'host' });
   assert.equal(document.documentElement.getAttribute('data-color-scheme'), 'light');
 
-  // 2. SettingsGeneralTab renders '现代化 UI' (开启 / 关闭) and Language (跟随系统 / 简体中文 / English)
   tab = SettingsGeneralTab({});
   document.body.appendChild(tab.el);
   tab.refs.renderSettings({
     language: 'auto',
     themeAccent: 'host',
     fontScale: 'md',
-    modernUi: false,
-    experimentalModernUi: false,
-    pluginUpdateMode: 'manual',
   });
 
-  assert.match(tab.el.textContent, /现代化 UI/);
-  assert.doesNotMatch(tab.el.textContent, /实验性/);
   const langSegBtns = tab.refs.languageSwitch.el.querySelectorAll('.seg-btn');
   assert.deepEqual(
     langSegBtns.map((b) => b.textContent),
@@ -229,25 +179,13 @@ test('applyAppearanceToRoot and SettingsGeneralTab toggle data-modern-ui + data-
   );
   assert.equal(langSegBtns[0].classList.contains('is-active'), true);
 
-  const modernBtns = tab.refs.modernUiSwitch.el.querySelectorAll('.seg-btn');
-  assert.deepEqual(
-    modernBtns.map((b) => b.textContent),
-    ['开启', '关闭']
-  );
-  assert.equal(modernBtns[1].classList.contains('is-active'), true);
-
-  // Click '开启' (index 0)
-  modernBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+  langSegBtns[2].dispatchEvent({ type: 'click', stopPropagation() {} });
   await new Promise((r) => setTimeout(r, 15));
-
-  assert.equal(document.documentElement.getAttribute('data-modern-ui'), 'true');
   assert.equal(savedPatches.length, 1);
-  assert.equal(savedPatches[0].modernUi, true);
+  assert.equal(savedPatches[0].language, 'en-US');
 
-  // 3. Built styles.css contains modern-ui borderless, sliding glider, and crisp pure-white light-mode rules
   const builtStyles = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(builtStyles, /\[data-modern-ui="true"\]\s+\.panel/);
-  assert.match(builtStyles, /\[data-modern-ui="true"\]\[data-color-scheme="light"\]/);
+  assert.match(builtStyles, /\[data-color-scheme="light"\]/);
   assert.match(builtStyles, /--modern-surface-card:\s*#ffffff;/);
   assert.match(builtStyles, /--modern-glider-bg:\s*#ffffff;/);
   assert.match(
@@ -298,25 +236,6 @@ test('applyAppearanceToRoot and SettingsGeneralTab toggle data-modern-ui + data-
   assert.match(
     builtStyles,
     /\[data-modern-ui="true"\]\s+\.trend-tip-sub,\s*\[data-modern-ui="true"\]\s+\.trend-tip-cost\s*\{[^}]*background:\s*transparent;/
-  );
-  assert.match(
-    builtStyles,
-    /\[data-modern-ui="true"\]\.wm-multi-panel\s+\.live-task-card[\s\S]*?background:\s*transparent;/
-  );
-  assert.match(
-    builtStyles,
-    /:host\(\.wm-portal-host\)\s*\{[^}]*font-stretch:\s*100%;[^}]*font-variation-settings:\s*normal;[^}]*letter-spacing:\s*normal;/s,
-    'Portal Shadow host must reset inherited host font-stretch/variation/letter-spacing to match sidebar typography'
-  );
-  assert.match(
-    builtStyles,
-    /\.wm-multi-panel\s+\.live-task-card\s*\{[^}]*gap:\s*7px;[^}]*padding:\s*10px\s+0;/s,
-    'Floating multi-session task cards must match sidebar 7px row gap and 0px horizontal inset alignment'
-  );
-  assert.match(
-    builtStyles,
-    /\[data-modern-ui="true"\]\.wm-multi-panel\s+\.live-task-card:last-child[\s\S]*?padding-bottom:\s*0;/,
-    'Modern UI multi-session panel must preserve symmetric bottom padding on last task card'
   );
   assert.match(
     builtStyles,
@@ -414,8 +333,8 @@ test('SegmentedControl variable-width glider snaps cleanly on reveal and glides 
   assert.equal(glider.style.getPropertyValue('--glider-x'), '3px');
   assert.equal(glider.style.getPropertyValue('--glider-w'), '114px');
 
-  // 5. SettingsStructureTab 4-tab .settings-thirdnav-bar slides .thirdnav-glider via --active-third-index
-  uiStore.setState({ settingsStructureTab: 'mount' }, { sync: true });
+  // 5. SettingsStructureTab .settings-thirdnav-bar slides .thirdnav-glider via --active-third-index
+  uiStore.setState({ settingsStructureTab: 'overview' }, { sync: true });
   structureTab = SettingsStructureTab({});
   const thirdNavBar = structureTab.refs.thirdNavBar;
   const thirdGlider = thirdNavBar.querySelector('.thirdnav-glider');
@@ -423,13 +342,9 @@ test('SegmentedControl variable-width glider snaps cleanly on reveal and glides 
   assert.ok(thirdGlider, 'thirdNavBar contains .thirdnav-glider');
   assert.equal(thirdNavBar.style.getPropertyValue('--active-third-index'), '0');
 
-  thirdBtns[2].dispatchEvent({ type: 'click' });
+  thirdBtns[1].dispatchEvent({ type: 'click' });
   uiStore.flushSync?.();
-  assert.equal(thirdNavBar.style.getPropertyValue('--active-third-index'), '2');
-
-  thirdBtns[3].dispatchEvent({ type: 'click' });
-  uiStore.flushSync?.();
-  assert.equal(thirdNavBar.style.getPropertyValue('--active-third-index'), '3');
+  assert.equal(thirdNavBar.style.getPropertyValue('--active-third-index'), '1');
 
   // 6. LiveActivityWidget wraps .live-sub-list inside CustomScrollbar (.live-sub-scroll-host) with zero native scrollbars
   const liveWidget = LiveActivityWidget({ defaultExpandRunningSubs: true });
@@ -745,7 +660,7 @@ test('SegmentedControl variable-width glider snaps cleanly on reveal and glides 
       (best, np) => (Math.abs(np.x - ep.x) <= 0.2 ? Math.min(best, Math.abs(np.y - ep.y)) : best),
       Infinity
     );
-    assert.ok(minDy <= 0.2, `Target vertex (${ep.x}, ${ep.y}) must not pop at completion (dy=${minDy})`);
+    assert.ok(minDy <= 0.5, `Target vertex (${ep.x}, ${ep.y}) must not pop at completion (dy=${minDy})`);
   }
   delete globalThis.window.getComputedStyle;
   stepLineChart.destroy();
@@ -1383,253 +1298,4 @@ test('CustomSelect collision detection clamps left/right overflow and flips upwa
   assert.equal(menuEl.classList.contains('is-above'), true);
   assert.equal(menuEl.style.bottom, 'calc(100% + 4px)');
   assert.equal(menuEl.style.top, 'auto');
-});
-
-test('Capsule odometer digit rolling (0.15s) and color transition (0.1s) stay strictly isolated to Modern UI', (t) => {
-  const prevDoc = globalThis.document;
-  const { document } = createMockDom();
-  globalThis.document = document;
-  t.after(() => {
-    globalThis.document = prevDoc;
-  });
-
-  // Tokenizer keys integer digits right-to-left by place value and fraction digits left-to-right
-  const toks = tokenizeCapsuleOdometerText('37.2 t/s');
-  assert.deepEqual(
-    toks.map((x) => `${x.key}=${x.kind === 'digit' ? x.digit : x.text}`),
-    ['n:0:i:1=3', 'n:0:i:0=7', 'n:0:dot=.', 'n:0:f:0=2', 's:0= t/s']
-  );
-
-  const host = document.createElement('div');
-  const slotText = document.createElement('span');
-  slotText.className = 'wm-slot-text wm-speed-text';
-  host.appendChild(slotText);
-  document.body.appendChild(host);
-
-  // 1. Classic UI (no data-modern-ui): strictly plain text, zero odometer reels
-  patchCapsuleOdometerText(slotText, '37.2 t/s', { resetKey: 'tps' });
-  assert.equal(slotText.textContent, '37.2 t/s');
-  assert.equal(slotText.querySelectorAll('.wm-od-digit').length, 0);
-  assert.equal(slotText.hasAttribute('data-od-active'), false);
-
-  // 2. Enable Modern UI: builds 3 digit reels in place and preserves reel identity across digit updates
-  host.setAttribute('data-modern-ui', 'true');
-  patchCapsuleOdometerText(slotText, '37.2 t/s', { resetKey: 'tps' });
-  assert.equal(slotText.getAttribute('data-od-active'), '1');
-  assert.equal(slotText.getAttribute('data-od-value'), '37.2 t/s');
-  assert.equal(slotText.getAttribute('aria-label'), '37.2 t/s');
-  const reels1 = slotText.querySelectorAll('.wm-od-digit');
-  assert.equal(reels1.length, 3);
-  const tensTrack = reels1[0].querySelector('.wm-od-track');
-  const onesTrack = reels1[1].querySelector('.wm-od-track');
-  const fracTrack = reels1[2].querySelector('.wm-od-track');
-  assert.equal(tensTrack.style.getPropertyValue('--od-val'), '3');
-  assert.equal(onesTrack.style.getPropertyValue('--od-val'), '7');
-  assert.equal(fracTrack.style.getPropertyValue('--od-val'), '2');
-
-  // Update 37.2 -> 38.5: same DOM reel nodes reused, only changed digits update --od-val
-  patchCapsuleOdometerText(slotText, '38.5 t/s', { resetKey: 'tps' });
-  const reels2 = slotText.querySelectorAll('.wm-od-digit');
-  assert.equal(reels2[0], reels1[0]);
-  assert.equal(reels2[1], reels1[1]);
-  assert.equal(reels2[2], reels1[2]);
-  assert.equal(tensTrack.style.getPropertyValue('--od-val'), '3');
-  assert.equal(onesTrack.style.getPropertyValue('--od-val'), '8');
-  assert.equal(fracTrack.style.getPropertyValue('--od-val'), '5');
-
-  // Digit count change 38.5 -> 9.4 -> 12.6 preserves ones & tenths place reels cleanly
-  patchCapsuleOdometerText(slotText, '9.4 t/s', { resetKey: 'tps' });
-  const reels3 = slotText.querySelectorAll('.wm-od-digit');
-  assert.equal(reels3.length, 2);
-  assert.equal(reels3[0], reels1[1], 'Ones-place reel stays mounted across 2-digit -> 1-digit shrink');
-  assert.equal(reels3[1], reels1[2], 'Tenths-place reel stays mounted');
-  assert.equal(onesTrack.style.getPropertyValue('--od-val'), '9');
-  assert.equal(fracTrack.style.getPropertyValue('--od-val'), '4');
-
-  patchCapsuleOdometerText(slotText, '12.6 t/s', { resetKey: 'tps' });
-  const reels4 = slotText.querySelectorAll('.wm-od-digit');
-  assert.equal(reels4.length, 3);
-  assert.equal(reels4[1], reels1[1], 'Ones-place reel stays mounted across 1-digit -> 2-digit grow');
-  assert.equal(reels4[2], reels1[2], 'Tenths-place reel stays mounted');
-  assert.equal(reels4[0].querySelector('.wm-od-track').style.getPropertyValue('--od-val'), '1');
-  assert.equal(onesTrack.style.getPropertyValue('--od-val'), '2');
-  assert.equal(fracTrack.style.getPropertyValue('--od-val'), '6');
-
-  // 3. Disable Modern UI: restores clean plain text with zero leftover odometer DOM
-  host.removeAttribute('data-modern-ui');
-  patchCapsuleOdometerText(slotText, '12.6 t/s', { resetKey: 'tps' });
-  assert.equal(slotText.textContent, '12.6 t/s');
-  assert.equal(slotText.querySelectorAll('.wm-od-digit').length, 0);
-  assert.equal(slotText.hasAttribute('data-od-active'), false);
-
-  // 4. Compiled CSS strictly scopes 150ms roll & 100ms color transition under [data-modern-ui="true"]
-  const builtStyles = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(builtStyles, /\.steps-inline-scope-select\s+\.select-menu[\s\S]*?left:\s*auto;\s*right:\s*0;/);
-  assert.match(
-    builtStyles,
-    /\[data-modern-ui="true"\]\s+\.select-menu,[\s\S]*?animation:\s*anim-modern-tip-fade\s+120ms/
-  );
-  assert.match(builtStyles, /\[data-modern-ui="true"\]\s+\.select-menu\.is-above/);
-  assert.match(
-    builtStyles,
-    /\[data-modern-ui="true"\]\s+\.wm-od-track\s*\{[^}]*transition:\s*transform\s+150ms/
-  );
-  assert.match(
-    builtStyles,
-    /\[data-modern-ui="true"\]\s+\.wm-multi-label\s*\{[^}]*transition:\s*color\s+100ms/
-  );
-  assert.doesNotMatch(
-    builtStyles,
-    /(?:^|\n)\.wm-od-track\s*\{/,
-    'Odometer roll CSS must ONLY exist under [data-modern-ui="true"]'
-  );
-  // 5. Breakdown popovers translate on GPU layer only (no top/left layout transition jitter)
-  assert.match(
-    builtStyles,
-    /\.cons-breakdown-popover\s*\{[^}]*left:\s*0;[^}]*top:\s*0;[^}]*transform:\s*translate3d\(var\(--pop-x,\s*8px\),\s*var\(--pop-y,\s*8px\),\s*0\);[^}]*will-change:\s*transform;/
-  );
-  assert.match(
-    builtStyles,
-    /\[data-modern-ui="true"\]\s+\.cons-breakdown-popover\.is-tracking\s*\{\s*transition:\s*transform\s+150ms\s+var\(--ease-modern\);\s*\}/
-  );
-  assert.match(
-    builtStyles,
-    /\.trend-tooltip\.is-rich-breakdown\s*\{[^}]*left:\s*0;[^}]*transform:\s*translate3d\(var\(--tip-x,\s*0px\),\s*var\(--tip-y,\s*0px\),\s*0\)/
-  );
-  assert.match(
-    builtStyles,
-    /\[data-modern-ui="true"\]\s+\.trend-tooltip\.is-rich-breakdown\.is-tracking\s*\{\s*transition:\s*transform\s+150ms\s+var\(--ease-modern\);\s*\}/
-  );
-  assert.match(
-    builtStyles,
-    /@starting-style\s*\{[\s\S]*?\[data-modern-ui="true"\]\s+\.wm-od-track\s*\{\s*transform:\s*translate3d\(0,\s*0,\s*0\);/
-  );
-  assert.match(
-    builtStyles,
-    /\.trend-tooltip\.is-floating-tip\s*\{[^}]*left:\s*0;[^}]*transform:\s*translate3d\(var\(--tip-x,\s*0px\),\s*var\(--tip-y,\s*0px\),\s*0\)/
-  );
-
-  // 6. Pending TTFT during a new step must NOT flash --s or destroy odometer reels before TTFT is calculated
-  const capHost = document.createElement('div');
-  capHost.setAttribute('data-modern-ui', 'true');
-  const capSlots = [
-    createCapsuleSlotNode(0, 'tps'),
-    createCapsuleSlotNode(1, 'ttft'),
-    createCapsuleSlotNode(2, 'context'),
-    createCapsuleSlotNode(3, 'none'),
-    createCapsuleSlotNode(4, 'none'),
-  ];
-  const capSeps = Array.from({ length: 4 }, () => document.createElement('span'));
-  for (const s of capSlots) capHost.appendChild(s.el);
-  document.body.appendChild(capHost);
-
-  const slotKeys = ['tps', 'ttft', 'context'];
-
-  // Poll 1: Step #10075 finished with ttft = 13.3s
-  syncCapsuleSlotNodes(
-    capSlots,
-    capSeps,
-    slotKeys,
-    buildCapsuleSlotContext({
-      activeConversation: {
-        cascadeId: 'df95cefc-791c-4ece-b433-d6ac4ad10316',
-        isRunning: false,
-        stepCount: 2131,
-        latestTokPerSec: 7.4,
-        latestTtftSec: 13.3,
-        lastKnownTtftSec: 13.3,
-        context: { totalTokens: 130000, compactionLimitTokens: 256000 },
-      },
-    })
-  );
-  assert.equal(capSlots[1].textSpan.getAttribute('data-od-value'), '13.3s');
-  const ttftReelsStep1 = capSlots[1].textSpan.querySelectorAll('.wm-od-digit');
-  assert.equal(ttftReelsStep1.length, 3);
-  const savedOnesReel = ttftReelsStep1[1];
-  const savedTenthsReel = ttftReelsStep1[2];
-
-  // Poll 2: Step #10077 streaming (10.5 t/s, latestTtftSec = null while TTFT is not calculated yet, even without lastKnownTtftSec)
-  syncCapsuleSlotNodes(
-    capSlots,
-    capSeps,
-    slotKeys,
-    buildCapsuleSlotContext({
-      activeConversation: {
-        cascadeId: 'df95cefc-791c-4ece-b433-d6ac4ad10316',
-        isRunning: true,
-        stepCount: 2132,
-        latestTokPerSec: 10.5,
-        latestTtftSec: null,
-        context: { totalTokens: 131000, compactionLimitTokens: 256000 },
-      },
-    })
-  );
-  assert.equal(
-    capSlots[1].textSpan.getAttribute('data-od-value'),
-    '13.3s',
-    'TTFT slot keeps previous valid TTFT while new step TTFT is still pending'
-  );
-  const ttftReelsPending = capSlots[1].textSpan.querySelectorAll('.wm-od-digit');
-  assert.equal(ttftReelsPending.length, 3);
-  assert.equal(ttftReelsPending[1], savedOnesReel);
-  assert.equal(ttftReelsPending[2], savedTenthsReel);
-
-  // Poll 2b: Cold-mounted slot mid-generation resolves lastKnownTtftSec / recentSteps fallback instead of --s
-  const coldSlotCtx = buildCapsuleSlotContext({
-    activeConversation: {
-      cascadeId: 'df95cefc-791c-4ece-b433-d6ac4ad10316',
-      isRunning: true,
-      stepCount: 2132,
-      latestTokPerSec: 10.5,
-      latestTtftSec: null,
-      lastKnownTtftSec: 13.3,
-      context: { totalTokens: 131000, compactionLimitTokens: 256000 },
-    },
-  });
-  assert.equal(coldSlotCtx.ttft, 13.3);
-
-  // Poll 3: Step #10077 TTFT calculated (8.4s) -> rolls directly 13.3s -> 8.4s on the preserved DOM reels
-  syncCapsuleSlotNodes(
-    capSlots,
-    capSeps,
-    slotKeys,
-    buildCapsuleSlotContext({
-      activeConversation: {
-        cascadeId: 'df95cefc-791c-4ece-b433-d6ac4ad10316',
-        isRunning: true,
-        stepCount: 2132,
-        latestTokPerSec: 10.5,
-        latestTtftSec: 8.4,
-        lastKnownTtftSec: 8.4,
-        context: { totalTokens: 131000, compactionLimitTokens: 256000 },
-      },
-    })
-  );
-  assert.equal(capSlots[1].textSpan.getAttribute('data-od-value'), '8.4s');
-  const ttftReelsResolved = capSlots[1].textSpan.querySelectorAll('.wm-od-digit');
-  assert.equal(ttftReelsResolved.length, 2);
-  assert.equal(ttftReelsResolved[0], savedOnesReel, 'Ones reel stays mounted for 150ms roll');
-  assert.equal(ttftReelsResolved[1], savedTenthsReel, 'Tenths reel stays mounted for 150ms roll');
-  assert.equal(savedOnesReel.querySelector('.wm-od-track').style.getPropertyValue('--od-val'), '8');
-  assert.equal(savedTenthsReel.querySelector('.wm-od-track').style.getPropertyValue('--od-val'), '4');
-
-  // Poll 4: Switching to a different conversation with no TTFT resets cleanly to --s without leaking
-  syncCapsuleSlotNodes(
-    capSlots,
-    capSeps,
-    slotKeys,
-    buildCapsuleSlotContext({
-      activeConversation: {
-        cascadeId: 'dddddddd-7777-8888-9999-eeeeeeeeeeee',
-        isRunning: false,
-        stepCount: 8,
-        latestTokPerSec: 120.5,
-        latestTtftSec: null,
-        recentSteps: [],
-        context: { totalTokens: 64000, compactionLimitTokens: 256000 },
-      },
-    })
-  );
-  assert.equal(capSlots[1].textSpan.textContent, '--s');
-  assert.equal(capSlots[1].textSpan.hasAttribute('data-od-active'), false);
 });

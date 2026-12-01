@@ -1,34 +1,32 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
  * @fileoverview 偏好设置便携 JSON 备份及恢复工具 (`settingsBackup.js`).
- * 通过单一声明式字段描述符表同时驱动导出与导入归一化，消除双遍手写 30 个键的漏同步风险。
+ * 通过单一声明式字段描述符表同时驱动导出与导入归一化。
  */
 
+import { normalizeQuotaThresholds } from '../../shared/quota-thresholds.mjs';
 import {
-  normalizeAccountQuotaRefreshMinutes,
   normalizeCliStatusLineSlots,
   normalizeContextAgentMode,
+  normalizeDensity,
   normalizeExperimentalQuotaReservation,
   normalizeFontScale,
-  normalizeHoverModules,
   normalizeLanguageSetting,
   normalizeModelDisplayMode,
-  normalizeModernUi,
   normalizeOrchestratorIdMode,
   normalizeOverviewMetrics,
   normalizeOverviewModules,
-  normalizePluginUpdateMode,
-  normalizePopoverWidth,
-  normalizePopoverWidthMode,
+  normalizePanelZoom,
   normalizeStandalonePort,
   normalizeStepTableColumns,
   normalizeStepTokenComboFormat,
   normalizeThemeAccent,
   normalizeTopbarCapsuleSlots,
   normalizeWeeklyLimitMode,
-  normalizeWindowMountMode,
 } from '../../shared/settings-normalization.mjs';
 
-const SETTINGS_BACKUP_SCHEMA = 'antigravity-usage-monitor.settings';
+const SETTINGS_BACKUP_SCHEMA = 'agy-pulse.settings';
+const LEGACY_SETTINGS_BACKUP_SCHEMA = 'antigravity-usage-monitor.settings';
 const MAX_SETTINGS_IMPORT_BYTES = 128 * 1024;
 
 function sanitizePositiveBudgetNum(val) {
@@ -36,14 +34,6 @@ function sanitizePositiveBudgetNum(val) {
   return Number.isFinite(num) && num > 0 ? num : null;
 }
 
-/**
- * 在浏览器端通过内存 Blob 触发文件下载（统一承载文本与二进制载荷）。
- *
- * @param {string} filename
- * @param {BlobPart} blobPart
- * @param {string} [mimeType]
- * @returns {boolean}
- */
 export function triggerBlobDownload(
   filename,
   blobPart,
@@ -78,14 +68,6 @@ export function triggerBlobDownload(
   }
 }
 
-/**
- * 在浏览器端通过内存 Blob 触发文本文件下载。
- *
- * @param {string} filename
- * @param {string} content
- * @param {string} [mimeType]
- * @returns {boolean}
- */
 export function triggerTextFileDownload(
   filename,
   content,
@@ -141,18 +123,9 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
   normField('language', normalizeLanguageSetting),
   normField('themeAccent', normalizeThemeAccent),
   normField('fontScale', normalizeFontScale),
-  {
-    exportTo: (src, out) => {
-      out.modernUi = src.modernUi !== undefined ? normalizeModernUi(src.modernUi) : true;
-    },
-    importTo: (src, hasKey, patch) => {
-      if (hasKey('modernUi')) {
-        const val = normalizeModernUi(src.modernUi);
-        patch.modernUi = val;
-        patch.experimentalModernUi = val;
-      }
-    },
-  },
+  normField('panelZoom', normalizePanelZoom),
+  normField('density', normalizeDensity),
+  normField('quotaThresholds', normalizeQuotaThresholds),
   normField('weeklyLimitMode', normalizeWeeklyLimitMode),
   positiveBudgetField('weeklyTokenBudget', 150000000),
   positiveBudgetField('weeklyCostBudget', 100),
@@ -171,39 +144,12 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
     },
   },
   normField('orchestratorIdMode', normalizeOrchestratorIdMode),
-  {
-    exportTo: (src, out) => {
-      out.pluginUpdateMode = normalizePluginUpdateMode(src.pluginUpdateMode, src.autoUpdatePlugin);
-    },
-    importTo: (src, hasKey, patch) => {
-      if (hasKey('pluginUpdateMode') || hasKey('autoUpdatePlugin')) {
-        const mode = normalizePluginUpdateMode(src.pluginUpdateMode, src.autoUpdatePlugin);
-        patch.pluginUpdateMode = mode;
-        patch.autoUpdatePlugin = mode === 'auto';
-      }
-    },
-  },
-  {
-    exportTo: (src, out) => {
-      out.windowMountMode = normalizeWindowMountMode(src.windowMountMode, src.enableWindowOverlay);
-    },
-    importTo: (src, hasKey, patch) => {
-      if (hasKey('windowMountMode') || hasKey('enableWindowOverlay')) {
-        const mode = normalizeWindowMountMode(src.windowMountMode, src.enableWindowOverlay);
-        patch.windowMountMode = mode;
-        patch.enableWindowOverlay = mode !== 'sidebar';
-      }
-    },
-  },
-  normField('popoverWidthMode', normalizePopoverWidthMode),
-  normField('popoverWidth', normalizePopoverWidth),
   boolField('enableCliStatusLine', true),
   normField('cliStatusLineSlots', normalizeCliStatusLineSlots),
   normField('standalonePort', normalizeStandalonePort),
   boolField('showTopbarMultiSession', true),
   normField('contextAgentMode', normalizeContextAgentMode),
   arrayField('topbarCapsuleSlots', normalizeTopbarCapsuleSlots),
-  arrayField('hoverModules', normalizeHoverModules),
   arrayField('overviewModules', normalizeOverviewModules),
   arrayField('overviewMetrics', normalizeOverviewMetrics),
   boolField('showStepTurnRail', false),
@@ -213,15 +159,8 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
   normField('stepTokenComboFormat', normalizeStepTokenComboFormat),
   arrayField('stepTableColumns', normalizeStepTableColumns),
   normField('experimentalQuotaReservation', normalizeExperimentalQuotaReservation),
-  normField('accountQuotaRefreshMinutes', normalizeAccountQuotaRefreshMinutes),
 ]);
 
-/**
- * 将当前用户偏好设置序列化为跨设备可迁移的安全 JSON 备份文本（仅包含便携偏好项，不包含凭证或高风险覆盖开关）。
- *
- * @param {object} [settings={}]
- * @returns {string}
- */
 export function buildExportableSettingsJson(settings = {}) {
   const src = settings && typeof settings === 'object' ? settings : {};
   const outSettings = {};
@@ -230,19 +169,13 @@ export function buildExportableSettingsJson(settings = {}) {
   }
   const payload = {
     schema: SETTINGS_BACKUP_SCHEMA,
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     settings: outSettings,
   };
   return `${JSON.stringify(payload, null, 2)}\n`;
 }
 
-/**
- * 校验并解析导入的偏好设置 JSON，仅提取并归一化白名单内的便携配置项。
- *
- * @param {string} rawText
- * @returns {{ ok: true, patch: object, appliedCount: number } | { ok: false, errorCode: string }}
- */
 export function parseImportedSettingsJson(rawText) {
   if (typeof rawText !== 'string' || !rawText.trim() || rawText.length > MAX_SETTINGS_IMPORT_BYTES) {
     return { ok: false, errorCode: 'invalid_json' };
@@ -259,7 +192,11 @@ export function parseImportedSettingsJson(rawText) {
 
   const hasWrappedSettings =
     parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings);
-  if (parsed.schema !== undefined && parsed.schema !== SETTINGS_BACKUP_SCHEMA) {
+  if (
+    parsed.schema !== undefined &&
+    parsed.schema !== SETTINGS_BACKUP_SCHEMA &&
+    parsed.schema !== LEGACY_SETTINGS_BACKUP_SCHEMA
+  ) {
     return { ok: false, errorCode: 'invalid_schema' };
   }
   const src = hasWrappedSettings ? parsed.settings : parsed;

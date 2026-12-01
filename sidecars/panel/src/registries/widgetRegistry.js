@@ -1,20 +1,31 @@
+// Modified by AGY Pulse contributors (2026) — derived from yuhuan-dev/antigravity-usage-monitor (GPL-3.0)
 /**
- * @fileoverview Decoupled Overview & Hover Widget Registry (`widgetRegistry.js`).
- * Maps module keys (`metrics`, `context`, `quotas`, `live_tasks`) to standalone
- * widget components and provides `createDynamicWidgetHost` for zero-hardcode mounting,
- * live reordering, and clean instance disposal.
+ * @fileoverview Decoupled Overview Widget Registry (`widgetRegistry.js`).
+ * Maps module keys (`budget`, `metrics`, `context`, `live`) to standalone
+ * widget components and provides `createDynamicWidgetHost`.
  */
 
-import { OVERVIEW_MODULE_KEYS } from '../../shared/settings-normalization.mjs';
+import {
+  OVERVIEW_MODULE_KEYS,
+  mapOverviewModuleKey,
+} from '../../shared/settings-normalization.mjs';
 import { ContextWindowWidget } from '../components/widgets/ContextWindowWidget.js';
 import { LiveActivityWidget } from '../components/widgets/LiveActivityWidget.js';
 import { MetricMatrixWidget } from '../components/widgets/MetricMatrixWidget.js';
 import { QuotaPoolsWidget } from '../components/widgets/QuotaPoolsWidget.js';
 import { t } from '../i18n/index.js';
 
-export const OVERVIEW_WIDGET_KEYS = OVERVIEW_MODULE_KEYS;
+export const OVERVIEW_WIDGET_KEYS = OVERVIEW_MODULE_KEYS.filter((k) => k !== 'local_feed');
 
 export const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
+  budget: {
+    key: 'budget',
+    labelKey: 'module.quotas',
+    create: ({ mode }) =>
+      QuotaPoolsWidget({
+        compactHover: mode === 'hover',
+      }),
+  },
   metrics: {
     key: 'metrics',
     labelKey: 'module.metrics',
@@ -33,16 +44,8 @@ export const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
         setCtxAgentId,
       }),
   },
-  quotas: {
-    key: 'quotas',
-    labelKey: 'module.quotas',
-    create: ({ mode }) =>
-      QuotaPoolsWidget({
-        compactHover: mode === 'hover',
-      }),
-  },
-  live_tasks: {
-    key: 'live_tasks',
+  live: {
+    key: 'live',
     labelKey: 'module.live_tasks',
     create: ({ mode, isVisibleFn, preview, getCtxAgentId }) =>
       LiveActivityWidget({
@@ -57,7 +60,7 @@ export const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
 export function getOverviewModuleOptions() {
   return OVERVIEW_WIDGET_KEYS.map((key) => ({
     value: key,
-    label: t(`module.${key}`),
+    label: t(OVERVIEW_WIDGET_REGISTRY[key]?.labelKey || `module.${key}`),
   }));
 }
 
@@ -110,7 +113,7 @@ export function createDynamicWidgetHost({
     const validKeys = [];
     const seen = new Set();
     for (const rawKey of Array.isArray(nextKeys) ? nextKeys : []) {
-      const k = String(rawKey || '').trim();
+      const k = mapOverviewModuleKey(rawKey);
       if (!k || seen.has(k) || !OVERVIEW_WIDGET_REGISTRY[k]) continue;
       seen.add(k);
       validKeys.push(k);
