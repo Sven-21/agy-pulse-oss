@@ -149,7 +149,9 @@ export const BudgetWidget = defineComponent({
 
       const forecast = data?.quotas?.forecast || null;
       if (forecast) {
-        const msg = isEn ? forecast.messageEn : forecast.messageZh;
+        const msg = isEn
+          ? forecast.en || forecast.messageEn
+          : forecast.zh || forecast.messageZh;
         patchText(forecastEl, msg || t('budget.forecastCollecting'));
         patchClasses(forecastEl, {
           'is-warn': forecast.status === 'depletes_before_reset',

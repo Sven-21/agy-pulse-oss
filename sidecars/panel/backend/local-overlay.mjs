@@ -534,7 +534,13 @@ export async function evaluateLocalFeeds({
     try {
       let payload = null;
       if (feedDef.sourceType === 'file') {
-        const res = readCappedRegularJsonFile(feedDef.path, MAX_LOCAL_JSON_BYTES);
+        const resolvedPath =
+          feedDef.path === '~'
+            ? homeDir
+            : /^~[\\/]/.test(feedDef.path)
+              ? join(homeDir, feedDef.path.slice(2))
+              : feedDef.path;
+        const res = readCappedRegularJsonFile(resolvedPath, MAX_LOCAL_JSON_BYTES);
         if (!res.exists) throw new Error('source_missing');
         if (res.error) throw new Error(res.error);
         payload = res.data;

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "daily-focus",
+    "title": "Daily Focus",
+    "sourceType": "file",
+    "path": "~/.config/agy-pulse/local/sample-feed-data.json",
+    "linkUrl": "https://example.org/workspace-board",
+    "linkLabel": "Board",
+    "timezone": "UTC",
+    "map": {
+      "itemsPath": "tasks",
+      "titleKey": "title",
+      "badgeCountPath": "openCount",
+      "datePath": "updatedDate"
+    }
+  }
+]

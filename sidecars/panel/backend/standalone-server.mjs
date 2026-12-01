@@ -18,6 +18,7 @@ import {
   readLocalAsync,
 } from './api-actions.mjs';
 import { lsRuntimeEndpoint, setLsRuntimeEndpoint } from './config.mjs';
+import { getDemoFeeds as defaultGetDemoFeeds, getDemoTelemetry as defaultGetDemoTelemetry } from './demo-fixtures.mjs';
 import { flushAllEndpointCachesNow } from './endpoint-registry.mjs';
 import { loadLocalOverlayState } from './local-overlay.mjs';
 import { ensureLsEndpointDiscovered } from './ls-discovery.mjs';
@@ -331,9 +332,13 @@ export function createStandaloneWebServer(options = {}) {
       ? options.handleApiRequest
       : (pathname, method, data, extra) => dispatchBridgeApiRequest(pathname, method, data, extra);
   const getDemoTelemetry =
-    typeof options.getDemoTelemetry === 'function' ? options.getDemoTelemetry : null;
+    typeof options.getDemoTelemetry === 'function'
+      ? options.getDemoTelemetry
+      : defaultGetDemoTelemetry;
   const getDemoFeeds =
-    typeof options.getDemoFeeds === 'function' ? options.getDemoFeeds : null;
+    typeof options.getDemoFeeds === 'function'
+      ? options.getDemoFeeds
+      : defaultGetDemoFeeds;
   const getPulseTelemetry =
     typeof options.getPulseTelemetry === 'function' ? options.getPulseTelemetry : null;
   const getApiAliases =
@@ -416,7 +421,7 @@ export function createStandaloneWebServer(options = {}) {
       }
 
       // Check strict read-only loopback /pulse/v1/* (and local profile apiAliases) BEFORE general API
-      const overlay = demoMode ? { active: false, profile: {} } : loadLocalOverlayState();
+      const overlay = isRequestDemo ? { active: false, profile: {} } : loadLocalOverlayState();
       const apiAliases = getApiAliases
         ? getApiAliases()
         : Array.isArray(overlay.profile?.apiAliases)

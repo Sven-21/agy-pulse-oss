@@ -69,6 +69,22 @@ export async function runStandaloneCli(argv = process.argv.slice(2)) {
     return null;
   }
 
+  if (parsed.demo) {
+    process.env.AGY_PULSE_DISABLE_LOCAL_OVERLAY = '1';
+  }
+
+  let demoProviders = {};
+  if (parsed.demo) {
+    const { getDemoTelemetry, getDemoFeeds } = await import('./backend/demo-fixtures.mjs');
+    demoProviders = {
+      demoMode: true,
+      skipStartupDiscovery: true,
+      getDemoTelemetry,
+      getDemoFeeds,
+      getPulseTelemetry: ({ query } = {}) => getDemoTelemetry({ query }),
+    };
+  }
+
   let controller;
   try {
     controller = createStandaloneWebServer({
@@ -77,21 +93,28 @@ export async function runStandaloneCli(argv = process.argv.slice(2)) {
       token: parsed.token,
       lsAddr: parsed.lsAddr,
       csrfToken: parsed.csrfToken,
+      ...demoProviders,
     });
     const status = await controller.start();
-    await ensureLsEndpointDiscovered({ force: false }).catch(() => false);
-    const lsDesc = lsRuntimeEndpoint.baseUrl
-      ? `connected (${lsRuntimeEndpoint.baseUrl})`
-      : 'offline fallback (reading local transcripts/cache; will auto-connect when agy starts)';
+    if (!parsed.demo) {
+      await ensureLsEndpointDiscovered({ force: false }).catch(() => false);
+    }
+    const lsDesc = parsed.demo
+      ? 'deterministic demo fixtures (--demo; local overlay disabled)'
+      : lsRuntimeEndpoint.baseUrl
+        ? `connected (${lsRuntimeEndpoint.baseUrl})`
+        : 'offline fallback (reading local transcripts/cache; will auto-connect when agy starts)';
     const authDesc = status.tokenProtected
       ? 'token required (--token)'
       : 'loopback-only (use ssh -L for remote access)';
-    console.log(`[usage-monitor] Standalone Web UI listening at ${status.url}`);
-    console.log(`[usage-monitor] Security mode: ${authDesc}`);
-    console.log(`[usage-monitor] Language Server: ${lsDesc}`);
-    console.log(`[usage-monitor] Data directory: ${DATA_DIR}`);
+    console.log(`[agy-pulse] Standalone Web UI listening at ${status.url}${parsed.demo ? ' (DEMO MODE)' : ''}`);
+    console.log(`[agy-pulse] Security mode: ${authDesc}`);
+    console.log(`[agy-pulse] Language Server: ${lsDesc}`);
+    if (!parsed.demo) {
+      console.log(`[agy-pulse] Data directory: ${DATA_DIR}`);
+    }
   } catch (err) {
-    console.error(`[usage-monitor] Failed to start standalone server: ${err.message}`);
+    console.error(`[agy-pulse] Failed to start standalone server: ${err.message}`);
     process.exitCode = 1;
     return null;
   }

@@ -8081,6 +8081,23 @@ async function callSidecarApi(path, { method = 'GET', body, abortKey = '' } = {}
   }
 
   const execHttpOnce = async () => {
+    let targetPath = path;
+    if (
+      upperMethod === 'GET' &&
+      typeof window !== 'undefined' &&
+      typeof window.location?.search === 'string' &&
+      (targetPath.startsWith('/api/telemetry') || targetPath.startsWith('/api/local-feeds'))
+    ) {
+      const pageParams = new URLSearchParams(window.location.search);
+      if (pageParams.get('demo') === '1' && !targetPath.includes('demo=')) {
+        const sep = targetPath.includes('?') ? '&' : '?';
+        targetPath = `${targetPath}${sep}demo=1`;
+        const demoFeed = pageParams.get('demoFeed');
+        if (demoFeed !== null) {
+          targetPath += `&demoFeed=${encodeURIComponent(demoFeed)}`;
+        }
+      }
+    }
     const sidecar = typeof window !== 'undefined' ? window.sidecar : null;
     const fetchFn = sidecar?.fetch
       ? sidecar.fetch.bind(sidecar)
@@ -8088,7 +8105,7 @@ async function callSidecarApi(path, { method = 'GET', body, abortKey = '' } = {}
         ? window.fetch.bind(window)
         : globalThis.fetch.bind(globalThis);
     const headers = { 'Content-Type': 'application/json' };
-    const res = await fetchFn(path, {
+    const res = await fetchFn(targetPath, {
       method: upperMethod,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -23599,7 +23616,9 @@ const BudgetWidget = defineComponent({
 
       const forecast = data?.quotas?.forecast || null;
       if (forecast) {
-        const msg = isEn ? forecast.messageEn : forecast.messageZh;
+        const msg = isEn
+          ? forecast.en || forecast.messageEn
+          : forecast.zh || forecast.messageZh;
         patchText(forecastEl, msg || t('budget.forecastCollecting'));
         patchClasses(forecastEl, {
           'is-warn': forecast.status === 'depletes_before_reset',

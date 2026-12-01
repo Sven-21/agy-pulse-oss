@@ -1,0 +1,9 @@
+{
+  "updatedDate": "2026-11-24",
+  "openCount": 3,
+  "tasks": [
+    { "title": "Review v0.2.0 quota burn-rate forecast", "status": "ok" },
+    { "title": "Verify read-only /pulse/v1/* loopback API", "status": "ok" },
+    { "title": "Run npm run audit:oss before tagging release", "status": "warn" }
+  ]
+}

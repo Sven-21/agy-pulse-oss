@@ -1,0 +1,16 @@
+{
+  "providers": [
+    {
+      "id": "antigravity-local",
+      "kind": "antigravity",
+      "label": "Google Antigravity (Local)",
+      "enabled": true
+    },
+    {
+      "id": "custom-metrics-placeholder",
+      "kind": "custom",
+      "label": "Custom Local Provider (Placeholder)",
+      "enabled": false
+    }
+  ]
+}

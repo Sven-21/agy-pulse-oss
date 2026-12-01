@@ -1,0 +1,12 @@
+{
+  "overviewModules": ["budget", "context", "metrics", "live", "local_feed"],
+  "overviewMetrics": ["tps", "ttft", "cache_hit", "session_cost"],
+  "panelZoom": 1.075,
+  "density": "comfortable",
+  "quotaThresholds": {
+    "warnPct": 30,
+    "dangerPct": 10
+  },
+  "standalonePort": 8787,
+  "apiAliases": ["/local-telemetry/v1"]
+}
