@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build, Test, Overlay Contract & 8-Gate OSS Audit (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history for GPL & leak audit)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build deterministic frontend bundle
+        working-directory: sidecars/panel
+        run: npm run build
+
+      - name: Run isolated unit & integration tests
+        working-directory: sidecars/panel
+        run: npm test
+
+      - name: Run declarative local-overlay contract tests
+        working-directory: sidecars/panel
+        run: npm run test:overlay
+
+      - name: Run 8-gate OSS compliance, security & zero-outbound audit
+        working-directory: sidecars/panel
+        run: npm run audit:oss
+
+      - name: Build runtime-only release archive
+        working-directory: sidecars/panel
+        run: npm run pack:release
+
+  gitleaks:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

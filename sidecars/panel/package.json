@@ -6,8 +6,13 @@
   "description": "Sidecar backend and web UI for AGY Pulse — Unofficial, read-only monitor for Google Antigravity.",
   "scripts": {
     "build": "node scripts/build-bundle.mjs",
+    "dev": "node standalone.mjs --port 8787",
+    "dev:clean": "AGY_PULSE_DISABLE_LOCAL_OVERLAY=1 node standalone.mjs --port 8787",
+    "dev:demo": "node standalone.mjs --demo --port 8787",
+    "test": "node scripts/run-tests.mjs",
+    "test:overlay": "node --test test/overlay-contract.test.mjs",
+    "audit:oss": "node scripts/audit-oss.mjs",
     "pack:release": "node scripts/pack-release-zip.mjs",
-    "standalone": "node standalone.mjs",
-    "test": "node --test test/*.test.mjs"
+    "standalone": "node standalone.mjs"
   }
 }

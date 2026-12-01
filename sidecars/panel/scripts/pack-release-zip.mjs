@@ -26,6 +26,7 @@ const ROOT_WHITELIST = Object.freeze([
   'mcp_config.json',
   'pricing-catalog.json',
   'LICENSE',
+  'NOTICE',
   'assets/logo.svg',
 ]);
 

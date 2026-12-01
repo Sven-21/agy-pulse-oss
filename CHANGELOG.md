@@ -1,54 +1,29 @@
 # Changelog
 
-All notable changes to **Antigravity Usage & Speed Monitor** are documented in this file.
+All notable changes to **AGY Pulse** are documented in this file.
 
-## [1.5.5] - 2026-11
+## [0.2.0] - 2026-12-01
 
-### Added
-- **Antigravity Host UI Localization & Layered Language Packs**: Added `backend/host-i18n/` (`pack-manager.mjs`, `runtime-translator.mjs`, `http-fetch.mjs`, `index.mjs`), `shared/host-i18n-protocol.mjs`, `HostI18nCard.js`, and repository-hosted `host-i18n/` (`zh-CN@1.0.0`, excluded from Release ZIP) with SHA-256 verification, offline light/deep tier switching, missing UI string collector, loopback-only `/api/host-i18n` endpoints, and lossless CDP DOM translation.
-- **Windows Multi-Account Switching, Passphrase Vault & Quota Trend Chart**: Added loopback PKCE browser OAuth login (`account-login.mjs`), runtime native binary OAuth extraction (`account-oauth.mjs`), optional `scrypt + AES-256-GCM` secondary passphrase vault (`account-vault-crypto.mjs`) over DPAPI, background backup-account quota refresh with Ultra `5x / 20x` detection, and collinear-compressed multi-account quota history & trend chart (`account-quota-history.mjs`, `AccountQuotaTrendCard.js`).
-- **Incremental SQLite Trajectory Ledger**: Added `trajectory-sqlite-ledger.mjs` (short-lived WAL `trajectory_store.sqlite` + remote `ssh-*.sqlite`) with automatic `.json` → `.bak` migration, `O(delta)` step UPSERT, undo truncation, 64-session hot LRU, corrupt-DB self-healing, and permanent archived-session preservation.
-- **Built-In AI Image Generation Detection & Independent Pricing**: Decoded `GenerateImage` (`step_payload 140.2.6`) and PNG/JPEG/WebP headers for `0.5K / 1K / 2K / 4K` tier pricing and timing isolated from text LLM speed/context metrics.
-- **3-Tier Weekly Capacity Estimates, 4-Mode LED Heatmap & Sub-Hour Buckets**: Filtered external/family-group usage from quota reservations, added 3-tier weekly pool capacity estimates, added `1m / 5m / 15m` sub-hour trend buckets, 4-mode (`day / week / month / total`) LED heatmap switcher, per-pool cycle filter, and unified chart motion engine (`chartMotion.js`).
+Initial open-source release of **AGY Pulse**, derived from [`yuhuan-dev/antigravity-usage-monitor`](https://github.com/yuhuan-dev/antigravity-usage-monitor) `v1.5.5` (`710b09275f26a0028addcdf9b04194035e01eea2`) under **GPL-3.0**.
 
-### Fixed
-- **SQLite Schema-Init Lock Guard & `.pb` Fallback Recovery (#41)**: Added lock-free 100-byte SQLite header readiness gate (`isSqliteDbReadyForRead`) and shared `transcript-fallback.mjs` to recover empty-shell `.db` + encrypted `.pb` sessions, subagent refs, and CLI statusLine metrics.
-- **Antigravity IDE Dual-Mount Route Probing (#42)**: Added parallel short-timeout read-only DOM route probing across IDE chat iframes with UUID validation and early abort.
-- **Floating Task Panel Typography & Spacing Parity**: Mirrored host `--font-sans` / `--font-mono` onto `portalHost`, unified Shadow host variable-font resets, and aligned `.wm-multi-panel` width, card row gap, and Modern UI bottom padding with the sidebar.
-- **Proxy Hardening, Native Web Downloads & UI Polish**: Added SOCKS5/SOCKS5h & authenticated CONNECT tunnels with Keep-Alive pooling and crash recovery, native browser downloads for standalone Web exports, Excel 32,767-char truncation, subagent migration filtering, undo context-breakdown preservation, virtual-scroll column width locking, and hover-flicker fixes.
-
-## [1.5.4] - 2026-11
+### Security & Read-Only Hardening
+- Permanently removed CloudCode proxy (`cloudcode-proxy.mjs`, `SetCloudCodeURL`), OAuth/credential vault & account switcher, CDP host window injection (`window-bridge.mjs`, `desktop-launcher-config.mjs`, `overlay.css`), host UI translation packs (`host-i18n/`), remote self-updater (`plugin-updater.mjs`), remote price-catalog fetching, cross-client session migration, and automatic mutation of `~/.gemini/antigravity-cli/settings.json`.
+- Enforced same-origin `POST` guard (`403`) on standalone `/api/*` endpoints and strictly isolated external local feeds from `/pulse/v1/*`.
+- Added 8-gate automated compliance, leak, security redline, GPL-3.0 §5, and zero-outbound-network verification (`npm run audit:oss`).
 
 ### Added
-- **Local CloudCode Proxy & Dual Context-Window Controls**: Added `cloudcode-proxy.mjs` loopback reverse proxy (`SetCloudCodeURL`) to synchronize custom per-model context window limits to non-`self` subagents and Swarm workers alongside independent `contextWindowMainEnabled` / `contextWindowSwarmEnabled` toggles.
-- **Experimental Quota Lease Reservation Estimator**: Added `quota-reservation.mjs` 5h/weekly dual-bucket in-flight quota lease tracking, FIFO settlement, delayed refund confirmation, outlier-filtered rolling median rate calibration, violet bar indicator, and `GET /api/quota-reservation/log`.
-- **Native Multi-Sheet `.xlsx` & Markdown Exports**: Added zero-dependency OOXML workbook builder (`xlsxBuilder.js`) and localized multi-sheet Excel / Markdown report exports with local `~/Downloads` save and one-click file manager reveal toast.
-- **Step Diagnostic Drawer & Live Filtering**: Added click-to-inspect `StepDiagnosticDrawer` (timing waterfall, token/cost breakdown, 9-kind V4 `anomaly.events` list, Markdown copy), live multi-term step search, and danger-tier diagnostic filter chips.
-- **Workspace Cost Attribution & Session Migration**: Added **Projects (Workspaces)** cost ranking tab, session project tags, portable JSON settings backup/import, and opt-in cross-client session migration/cloning (`CLI ↔ Desktop/IDE` and `Legacy IDE`) with isolated UUID rewriting.
-- **CLI `statusLine` Gauge Styles & JSON Output**: Added `--style pill|bar|compact`, `--preset compact|balanced|full`, and single-line `--json` snapshot output for external prompt/bar integrations.
+- **Unified Quota Thresholds (`shared/quota-thresholds.mjs`)**: Single Remaining-% redline classification shared across UI, API, and CLI.
+- **Budget Forecast One-Liner (`backend/quota-forecast.mjs`)**: Single-computation burn-rate & bilingual depletion ETA (`safe_until_reset`, `depletes_before_reset`, `insufficient_data`).
+- **Read-Only Loopback API (`backend/pulse-api.mjs`)**: `GET`-only `/pulse/v1/{health,quota,sessions,workers}` with `405 Allow: GET`, zero CORS headers, frozen allowlists, and optional local `apiAliases`.
+- **Declarative JSON Local Overlay (`backend/local-overlay.mjs`)**: Pure-JSON `~/.config/agy-pulse/local/{profile,feeds,providers}.json` with 3-layer config precedence, zero local JS execution, `examples/local-overlay/`, and `npm run test:overlay`.
+- **Deterministic Demo Mode (`backend/demo-fixtures.mjs`)**: `standalone.mjs --demo --port 8787` and `?demo=1` with zero local data required.
+- **Read-Only CLI Snippet Generator (`cli-statusline.mjs --print`)**: Prints copy-pasteable JSON for `~/.gemini/antigravity-cli/settings.json` without writing disk files.
+- **Symlink-Safe Entrypoints & `VERSION` SSOT**: `shared/entrypoint-utils.mjs` (`realpathSync`) across all entrypoints; root `VERSION` validated during `npm run build`.
 
-### Changed & Optimized
-- **Hot-Path Performance (P1)**: Made `trajectoryCache` lazy via `createTrajectoryCacheStore` and added tail-row (`LIMIT 16`) SQLite reads for `cli-statusline.mjs` (`~419ms → <60ms`); skipped redundant per-poll WAL `statSync` on unchanged `IDLE` sessions; switched `cloudcode-proxy` Windows system proxy lookup to async `execFile` with TTL caching; deferred overlay `App()` instantiation until first popover open; coalesced host `MutationObserver` via `requestAnimationFrame`; shared `adoptedStyleSheets` across overlay portals and cached chart `DOMRect` on hover.
-- **Shared Primitives & Modular Architecture (P2–P3)**: Extracted `fs-atomic.mjs`, `trajectory-cache-store.mjs`, `workspace-uri.mjs`, `prompt-clean.mjs`, `windows-shortcut-provision.ps1`, `ToggleSwitch.js` (cutting `SettingsView` `ResizeObserver` count by ~59%), `SearchInput.js`, `StepDiagnosticDrawer.js`, `ConsumptionBreakdownRows.js`, `stepChartMath.js`, and `overlayHostAnchors.js`; upgraded `build-bundle.mjs` regex-after-condition-paren lexer and inner-IIFE `import/export { a as b }` alias support.
+### UI / UX Improvements
+- Overhauled Overview cards: Hero `BudgetWidget` (26px tabular mono remaining %, 1-sentence forecast, compact pool bars, expandable `QuotaPoolsWidget` drawer), quiet-when-idle `LiveWorkersWidget` (with `step_spike` `>=25` and `stalled` `>=180s` pills), optional `LocalFeedWidget`, and a single collapsible Data Sources status strip (`As of HH:MM`).
+- Unified high-contrast WCAG AA Light & Dark theme, 5-stop typography scale (`11.5px / 12px / 13px / 18px / 26px`), 7-step `--ui-panel-zoom` (`− / 100% / +`), Comfortable/Compact density toggle, `@container` narrow-sidebar breakpoints, and `svg.getScreenCTM().inverse()` chart pointer math.
+- Flattened 3-level nested Settings into 2-level 4 tabs (`General` / `Layout` / `Data` / `Advanced`) and trimmed `settings.*` i18n keys to `<200` with 100% EN/ZH parity.
 
-### Fixed
-- **Telemetry & Inspector Accuracy (P0)**: Unified step selection keys so clicking any step reliably opens the diagnostic drawer; preserved V4 `nativeStreamSec`, `thinkingDurationSec`, and `hasToolCalls` across step projections; fixed `reportExporter.js` and `stepInspector.js` duration/waterfall fields and `anomaly.events` rendering; computed merged model average speed from exact `speedSummary.{tokens, seconds}` harmonic totals; honored `ANTIGRAVITY_GEMINI_DIR` override and cleaned up `multiRunningWidget` on overlay disposal.
-
-## [1.5.3] - 2026-04
-
-### Added & Changed
-- Graduated borderless **Modern UI** to default, defaulted language to host/system (`auto`), and unified token breakdown ordering and flat tooltip cards.
-- Added SSH Remote multi-window isolation (`endpoint-registry.mjs`) with per-endpoint trajectory/quota caches and RPC routing.
-- Added support for Opus 5.5 Orchestrator (`Neon` variants) and prevented unknown future variants from misrouting to Carbon pools.
-- Fixed 5-hour quota cycle boundary accounting and macOS host relaunch ancestor process matching.
-
-## [1.5.2] - 2026-03
-
-### Added & Changed
-- Added runtime-only whitelist Release ZIP packager (`pack-release-zip.mjs`), Native Swarm mode worker telemetry, 9-category step anomaly diagnostics, virtualized large step tables (`>80` rows), and pruned `scope=consumption` / `scope=conversation` fast paths.
-- Hardened Desktop `2.33.0+` launcher auto-provisioning and out-of-job 1-click host relaunch across Windows (UIPI-safe user relaunch + on-demand UAC), macOS, and Linux (`.desktop` / AppImage).
-
-## [1.5.1] - 2026-03
-
-### Added & Changed
-- Added hybrid SQLite + WAL direct reader, `384k` context window preset, time-phased promotional model pricing, scalable `--fs-*` typography tokens, and isolated `sidecar-worker.mjs` hot-reloadable runtime.
+### Preserved Upstream Telemetry (`v1.5.5`)
+- 100% preserved Language Server RPC, SQLite wire-protobuf & transcript 3-tier offline fallback, 10-channel context analyzer + subagent switcher, all 4 quota pools + Ultra `5x`/`20x` badges + lease reservation estimator + `?` burn-rate popover, Steps Detail + LOESS + TTFT breakdown + 9 anomaly filters + token combo DSL, `>90d` heatmap, App/IDE/CLI breakdown, `.xlsx`/CSV/Markdown export, and zero external npm dependencies.

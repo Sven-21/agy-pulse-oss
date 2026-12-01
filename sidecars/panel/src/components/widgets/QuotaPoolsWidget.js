@@ -384,7 +384,7 @@ export function formatAccountTierBadge(account) {
 }
 
 /**
- * 对账号邮箱或名称做轻量隐私脱敏（如 `sjee80343@gmail.com` -> `sj***43@gmail.com`），
+ * 对账号邮箱或名称做轻量隐私脱敏（如 `alice42@example.com` -> `al***42@example.com`），
  * 兼顾多账号辨识度及截图分享隐私安全。
  *
  * @param {string|null|undefined} raw

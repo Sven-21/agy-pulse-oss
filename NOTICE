@@ -1,0 +1,38 @@
+AGY Pulse
+Copyright (C) 2026 AGY Pulse contributors
+
+This project is a derivative work licensed under the GNU General Public License
+version 3 (GPL-3.0); see the accompanying LICENSE file (preserved verbatim).
+
+Upstream Attribution (GPL-3.0 §5(a))
+------------------------------------
+Derived from:
+  yuhuan-dev/antigravity-usage-monitor
+  Tag / Version: v1.5.5
+  Commit SHA:    710b09275f26a0028addcdf9b04194035e01eea2
+  Copyright:     Original upstream copyright belongs to yuhuan-dev and
+                 antigravity-usage-monitor contributors.
+
+Summary of Modifications (2026)
+-------------------------------
+Modified in 2026 by AGY Pulse contributors to deliver a strictly read-only,
+zero-outbound, local-only observability companion:
+- Permanently removed CloudCode proxy interception, OAuth/credential vaulting &
+  account switching, CDP window injection / desktop launcher patching, host UI
+  translation packs, remote self-updater, remote price-catalog syncing, session
+  database migration, and automatic CLI settings.json mutation.
+- Added symlink-safe ESM entrypoints, unified Remaining-% quota thresholds,
+  single-computation quota burn-rate forecasting, strict read-only loopback
+  `/pulse/v1/*` API, pure-JSON declarative local overlay, high-contrast WCAG AA
+  visual system with 7-step zoom & density controls, streamlined 2-level 4-tab
+  settings, deterministic `--demo` mode, read-only CLI `--print` snippet output,
+  and an 8-gate automated OSS compliance & security audit (`audit:oss`).
+
+See UPSTREAM_DIFF.md for the complete file-level change inventory.
+
+Trademark & Non-Affiliation Disclaimer
+--------------------------------------
+AGY Pulse is an independent, unofficial open-source project. It is NOT
+affiliated with, endorsed by, sponsored by, or officially connected with Google
+LLC or Google Antigravity. "Google" and "Antigravity" are trademarks of their
+respective owners.

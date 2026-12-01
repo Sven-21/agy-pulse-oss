@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: 使用文档 / Documentation (README)
-    url: https://github.com/yuhuan-dev/antigravity-usage-monitor#readme
-    about: 查看安装方式、功能说明及常见问题 / Installation guide, feature overview, and FAQ
+  - name: Security & Read-Only Guarantees
+    url: https://github.com/Sven-21/agy-pulse-oss/blob/main/SECURITY.md
+    about: Review AGY Pulse security boundaries and how to report vulnerabilities privately.
+  - name: Upstream Project (yuhuan-dev/antigravity-usage-monitor)
+    url: https://github.com/yuhuan-dev/antigravity-usage-monitor
+    about: Visit the upstream repository from which AGY Pulse is derived under GPL-3.0.
